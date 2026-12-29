@@ -1218,3 +1218,11 @@ input.username {
     display: none;
   }
 }
+.foot a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.foot a:hover {
+  color: var(--gold);
+}
