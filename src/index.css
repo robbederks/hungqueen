@@ -508,12 +508,30 @@ select {
 .review-board.best .review-first {
   color: var(--good);
 }
-.review-now {
-  margin-left: auto;
+.review-board figcaption {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* The second part of a caption: the move on the board now, or the way back from a try. Fixed in size, so stepping never moves the boards. */
+.review-sub {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+/* When space runs out, the context gives way and the way back stays. */
+.review-sub span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-sub .linklike {
+  flex: none;
 }
 .review-board .board-inner {
   box-shadow: none;
@@ -1302,6 +1320,19 @@ input.username {
   }
   .review-board figcaption {
     font-size: 0.82rem;
+    flex-wrap: wrap;
+  }
+  /* Two rows of fixed height, whatever is in them. */
+  .review-board figcaption {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1.7em 1.5em;
+    align-items: center;
+    overflow: hidden;
+  }
+  .review-sub {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
   .review-board figcaption b {
     font-size: 0.95rem;
@@ -1382,16 +1413,6 @@ input.username {
 }
 .review-board.trying cg-board square.last-move {
   background-color: rgb(240 182 74 / 0.5);
-}
-.review-board .review-now + .review-back,
-.review-back {
-  margin-left: auto;
-  font-size: 0.8rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.review-now:has(+ .review-back) {
-  margin-left: 0;
 }
 .legend i.tried {
   background: var(--gold);

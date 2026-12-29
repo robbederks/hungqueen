@@ -241,12 +241,7 @@ function Playout({
         <h2>Play it out</h2>
         <span className="legend">
           <i className="bad" /> your move <i className="good" /> best move
-          {(forks.played !== null || forks.best !== null) && (
-            <>
-              {' '}
-              <i className="tried" /> your try
-            </>
-          )}
+          <i className="tried" /> your try
         </span>
         <span className="playout-step">
           {step === 0 ? 'Puzzle position' : `${step} of ${last} moves in`}
@@ -776,10 +771,12 @@ function PuzzlePlayer({
               <>
                 <b>Your try</b>
                 <span className="review-first">{text[track][fork]}</span>
-                {fork > 0 && <span className="review-now">after {text[track][0]}</span>}
-                <button className="linklike review-back" onClick={() => endTry(track)}>
-                  {track === 'played' ? 'Back to my move' : 'Back to best move'}
-                </button>
+                <span className="review-sub">
+                  {fork > 0 && <span>after {text[track][0]}</span>}
+                  <button className="linklike" onClick={() => endTry(track)}>
+                    {track === 'played' ? 'Back to my move' : 'Back to best move'}
+                  </button>
+                </span>
               </>
             ) : (
               <>
@@ -788,7 +785,8 @@ function PuzzlePlayer({
                   {text[track][0]}
                   {track === 'played' && (puzzle.severity === 'blunder' ? '??' : '?')}
                 </span>
-                {k > 1 && <span className="review-now">{text[track][k - 1]}</span>}
+                {/* Always there, so the caption keeps its height and the boards stay put from step to step. */}
+                <span className="review-sub">{k > 1 && text[track][k - 1]}</span>
               </>
             )}
           </figcaption>
