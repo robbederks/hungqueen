@@ -5,6 +5,7 @@ import * as db from './db.ts'
 import { pool } from './engine.ts'
 import { fetchGames, profileKey } from './importers.ts'
 import { review } from './srs.ts'
+import { track } from './track.ts'
 
 export interface Job {
   phase: 'fetching' | 'analyzing' | 'done' | 'error'
@@ -73,7 +74,10 @@ async function open(profile: Profile) {
 export async function init() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null
-    if (saved?.username) return await open(saved)
+    if (saved?.username) {
+      track('open', saved)
+      return await open(saved)
+    }
   } catch {
     // fall through to the empty state
   }
@@ -92,6 +96,7 @@ export async function startImport(profile: Profile, settings: ImportSettings) {
   const ctl = (abort = new AbortController())
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  track('import', profile, { games_requested: settings.max, speeds: settings.speeds.join(',') })
 
   const job: Job = { phase: 'fetching', fetched: 0, total: 0, analyzed: 0, newPuzzles: 0 }
   const report = (patch: Partial<Job>) => {
@@ -133,6 +138,7 @@ export async function startImport(profile: Profile, settings: ImportSettings) {
     }
     await Promise.all([worker(), worker()])
     report({ phase: 'done' })
+    if (abort === ctl) track('import_done', profile, { games: todo.length, puzzles: job.newPuzzles })
   } catch (e) {
     if (ctl.signal.aborted) {
       if (abort === null) set({ job: null })
@@ -159,6 +165,7 @@ export function recordResult(puzzle: Puzzle, ok: boolean) {
   const p = review(state.progress[puzzle.id], puzzle, ok)
   set({ progress: { ...state.progress, [puzzle.id]: p } })
   void db.saveProgress(p)
+  if (state.profile) track('puzzle', state.profile, { clean: ok, theme: puzzle.themes[0] ?? '', severity: puzzle.severity })
 }
 
 export async function forgetProfile() {
