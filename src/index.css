@@ -1324,18 +1324,20 @@ input.username {
 }
 
 /* A written move, and the small board that shows it. */
-.mv {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  padding: 0;
+.mvline {
   cursor: pointer;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.mvline:hover,
+.mvline.on {
+  background: rgb(255 255 255 / 0.06);
+}
+.mv {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
 }
-.mv:hover,
 .mv.on {
   color: var(--gold);
   text-decoration-color: var(--gold);

@@ -1,42 +1,71 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { parseMoves, type MoveRef } from '../lib/explain.ts'
+import { parseMoves, type MoveLine, type MoveRef } from '../lib/explain.ts'
 import { Board } from './Board.tsx'
 
 /** Outer size of the pop-up: a 208px board (26px squares) plus its frame. */
 const BOX = 222
+/** Milliseconds: before the first move, between moves, and on the final position before starting over. */
+const LEAD = 250
+const STEP = 800
+const HOLD = 2200
 
-/** The pop-up board: it opens on the position before the move, then plays it, so only that piece moves. */
-function Peek({ move, orientation, at }: { move: MoveRef; orientation: 'w' | 'b'; at: { left: number; top: number } }) {
-  const [played, setPlayed] = useState(false)
-  useEffect(() => {
-    const t = window.setTimeout(() => setPlayed(true), 120)
-    return () => clearTimeout(t)
-  }, [])
-  return (
-    <div className="peek" style={at} role="tooltip">
-      <Board fen={played ? move.fen : move.before} orientation={orientation} lastMove={played ? move.uci : undefined} />
-    </div>
-  )
-}
-
-/** A written move. Hover, focus or tap it to see the position after it on a small board. */
-function Mv({ move, orientation }: { move: MoveRef; orientation: 'w' | 'b' }) {
-  const el = useRef<HTMLButtonElement>(null)
+/**
+ * A written line of moves. Hover, focus or tap anywhere on it and a small board plays the whole line,
+ * one move at a time, marking the move it is on in the text.
+ */
+function Line({ line, orientation }: { line: MoveLine; orientation: 'w' | 'b' }) {
+  const moves = useMemo(() => line.parts.filter((p): p is MoveRef => typeof p !== 'string'), [line])
+  const el = useRef<HTMLSpanElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  /** The move on the board; -1 is the position before the line starts. */
+  const [step, setStep] = useState(-1)
+  /** Counts replays, so each one starts on a fresh board instead of sliding every piece back. */
+  const [round, setRound] = useState(0)
+  const closing = useRef(0)
 
   const open = () => {
+    clearTimeout(closing.current)
+    if (at) return
     const r = el.current!.getBoundingClientRect()
     const left = Math.max(8, Math.min(window.innerWidth - BOX - 8, r.left + r.width / 2 - BOX / 2))
-    // Above the move when there is room, otherwise below it.
+    // Above the line when there is room, otherwise below it, so the text stays readable.
     const above = r.top - BOX - 8
+    setStep(-1)
+    setRound(0)
     setAt({ left, top: above >= 8 ? above : r.bottom + 8 })
   }
-  const close = () => setAt(null)
+  const close = () => {
+    clearTimeout(closing.current)
+    setAt(null)
+  }
+  // A wrapped line has gaps between its rows: do not restart when the mouse crosses one.
+  const closeSoon = () => {
+    closing.current = window.setTimeout(close, 150)
+  }
+  useEffect(() => () => clearTimeout(closing.current), [])
+
+  // Playback.
+  const open_ = at !== null
+  useEffect(() => {
+    if (!open_) return
+    const last = moves.length - 1
+    // A single move is played once; a longer line starts over after a pause.
+    if (step === last && last === 0) return
+    const t = window.setTimeout(
+      () => {
+        if (step < last) return setStep(step + 1)
+        setRound((n) => n + 1)
+        setStep(-1)
+      },
+      step < 0 ? LEAD : step < last ? STEP : HOLD,
+    )
+    return () => clearTimeout(t)
+  }, [open_, step, moves])
 
   // A tap elsewhere or any scrolling puts it away; a mouse just has to leave.
   useEffect(() => {
-    if (!at) return
+    if (!open_) return
     const away = (e: Event) => {
       if (!el.current?.contains(e.target as Node)) close()
     }
@@ -49,29 +78,47 @@ function Mv({ move, orientation }: { move: MoveRef; orientation: 'w' | 'b' }) {
       window.removeEventListener('scroll', close, true)
       window.removeEventListener('keydown', key)
     }
-  }, [at])
+  }, [open_])
+
+  const current = step < 0 ? null : moves[step]
 
   return (
     <>
-      <button
+      <span
         ref={el}
-        type="button"
-        className={at ? 'mv on' : 'mv'}
-        aria-label={`${move.san}: show the position`}
+        role="button"
+        tabIndex={0}
+        className={at ? 'mvline on' : 'mvline'}
+        aria-label={`${moves.map((m) => m.san).join(' ')}: play on a board`}
         onPointerEnter={(e) => e.pointerType === 'mouse' && open()}
-        onPointerLeave={(e) => e.pointerType === 'mouse' && close()}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && closeSoon()}
         onFocus={open}
         onBlur={close}
-        onClick={() => !at && open()}
+        onClick={open}
       >
-        {move.san}
-      </button>
-      {at && createPortal(<Peek move={move} orientation={orientation} at={at} />, document.body)}
+        {line.parts.map((part, i) =>
+          typeof part === 'string' ? (
+            part
+          ) : (
+            <span key={i} className={at && part === current ? 'mv on' : 'mv'}>
+              {part.san}
+            </span>
+          ),
+        )}
+      </span>
+      {at &&
+        createPortal(
+          <div className="peek" style={at} role="tooltip">
+            <Board key={round} fen={current ? current.fen : moves[0].before} orientation={orientation} lastMove={current?.uci} />
+          </div>,
+          document.body,
+        )}
     </>
   )
 }
 
-/** Explanation text in which every move can be looked at on a small board. */
+/** Explanation text in which every line of moves can be watched on a small board. */
 export function MoveText({ text, orientation }: { text: string; orientation: 'w' | 'b' }) {
-  return <>{parseMoves(text).map((part, i) => (typeof part === 'string' ? part : <Mv key={i} move={part} orientation={orientation} />))}</>
+  const parts = useMemo(() => parseMoves(text), [text])
+  return <>{parts.map((part, i) => (typeof part === 'string' ? part : <Line key={i} line={part} orientation={orientation} />))}</>
 }
