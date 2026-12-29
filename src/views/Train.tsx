@@ -60,29 +60,15 @@ const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'nu
 // ------------------------------------------------------------------ eval bar
 
 /**
- * Your side is at the bottom, like the board. Blank while solving: the evaluation would give the puzzle away.
- * Afterwards it shows your winning chances in the best line (fill and green marker) and in your line (red marker).
+ * Your winning chances, with your side at the bottom like the board. Blank while solving: it would give the puzzle away.
  */
-function EvalBar({ color, best, played, revealed }: { color: 'w' | 'b'; best: number; played: number; revealed: boolean }) {
+function EvalBar({ color, value }: { color: 'w' | 'b'; value: number | null }) {
   const mine = color === 'w' ? 'white' : 'black'
-  const label = revealed
-    ? `Winning chances: ${pct(best)} in the best line, ${pct(played)} in your line`
-    : 'Evaluation hidden until the puzzle is solved'
-  // Keep the two labels from sitting on top of each other when the lines are close.
-  const gap = Math.abs(best - played) < 7
+  const label = value === null ? 'Evaluation hidden until the puzzle is solved' : `Your winning chances: ${pct(value)}`
   return (
-    <div className={`evalbar ${mine} ${revealed ? '' : 'hidden'}`} role="img" aria-label={label} title={label}>
-      <div className="evalbar-fill" style={{ height: `${revealed ? best : 50}%` }} />
-      {revealed && (
-        <>
-          <span className="evalbar-mark best" style={{ bottom: `${Math.min(96, best + (gap ? 3.5 : 0))}%` }}>
-            {Math.round(best)}
-          </span>
-          <span className="evalbar-mark played" style={{ bottom: `${Math.max(4, played - (gap ? 3.5 : 0))}%` }}>
-            {Math.round(played)}
-          </span>
-        </>
-      )}
+    <div className={`evalbar ${mine} ${value === null ? 'hidden' : ''}`} role="img" aria-label={label} title={label}>
+      <div className="evalbar-fill" style={{ height: `${value ?? 50}%` }} />
+      {value !== null && <span className={`evalbar-num ${value >= 50 ? 'mine' : 'theirs'}`}>{pct(value)}</span>}
     </div>
   )
 }
@@ -120,6 +106,36 @@ function MaterialRow({ fen, side, label }: { fen: string; side: 'w' | 'b'; label
       <span className="material-points">
         {m.points[side]} points{lead > 0 && <b> +{lead}</b>}
       </span>
+    </div>
+  )
+}
+
+/** A board with its eval bar on the left and a material row for each side. Every position on the site is shown this way. */
+function BoardFrame({
+  fen,
+  color,
+  opponent,
+  value,
+  lastMove,
+  arrows,
+  interactive,
+  onMove,
+}: {
+  fen: string
+  color: 'w' | 'b'
+  opponent: string
+  value: number | null
+  lastMove?: string
+  arrows: Arrow[]
+  interactive?: boolean
+  onMove?: (from: string, to: string) => void
+}) {
+  return (
+    <div className="boardwrap">
+      <MaterialRow fen={fen} side={color === 'w' ? 'b' : 'w'} label={opponent} />
+      <EvalBar color={color} value={value} />
+      <Board fen={fen} orientation={color} lastMove={lastMove} interactive={interactive} onMove={onMove} arrows={arrows} />
+      <MaterialRow fen={fen} side={color} label="You" />
     </div>
   )
 }
@@ -201,24 +217,17 @@ function Playout({
     </div>
   )
 
-  // Bring the strip into view when it appears, so the board and the slider can be used together.
-  const root = useRef<HTMLElement>(null)
-  useEffect(() => {
-    root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [])
-
   return (
-    <section
-      className="playout"
-      ref={root}
-      aria-label="Play it out"
-    >
+    <section className="playout" aria-label="Play it out">
       <div className="playout-head">
         <h2>Play it out</h2>
         <span className="legend">
           <i className="bad" /> your move <i className="good" /> best move
         </span>
-        <span className="playout-step">{step === 0 ? 'Puzzle position' : `${step} of ${last} moves in`} · ← → to step</span>
+        <span className="playout-step">
+          {step === 0 ? 'Puzzle position' : `${step} of ${last} moves in`}
+          <span className="keys"> · ← → to step</span>
+        </span>
         <button className="btn small" onClick={togglePlay}>
           {playing ? 'Pause' : step >= last ? 'Replay' : 'Play'}
         </button>
@@ -325,6 +334,12 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
   const recorded = useRef(false)
   const timers = useRef<number[]>([])
   const alive = useRef(true)
+
+  // On a small screen the feedback can sit below the fold: bring it into view when it changes.
+  const noteEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (note) noteEl.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [note])
 
   const later = (ms: number, f: () => void) => {
     timers.current.push(window.setTimeout(f, ms))
@@ -554,80 +569,82 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
 
   const shownFen = compare ? puzzle.fen : fen
   const shownLast = compare ? puzzle.oppMove : lastMove
-  const them = puzzle.userColor === 'w' ? 'b' : 'w'
 
   const moveNo = Math.floor(puzzle.ply / 2) + 1
   const side = puzzle.userColor === 'w' ? 'White' : 'Black'
 
+  const head = (
+    <header className="panel-head">
+      <p className="eyebrow">{index}</p>
+      <h1>{done ? 'What you should have played' : 'What should you have played?'}</h1>
+      <p className="context">
+        {side} to move · move {moveNo} · vs {puzzle.opponent} · {puzzle.speed}
+        <span className="wide-only"> · {when(puzzle.date)}</span>
+      </p>
+    </header>
+  )
+  const cost = (
+    <>
+      Winning chances {pct(puzzle.wpBest)} → {pct(puzzle.wpPlayed)}
+      {puzzle.clock !== undefined && puzzle.clock < 60 ? `, with ${Math.round(puzzle.clock)}s on your clock` : ''}
+    </>
+  )
+  const theme = `${puzzle.themes.join(' · ')} · ${puzzle.phase}`
+  const doneActions = (
+    <>
+      <button className="btn primary" onClick={onNext} autoFocus>
+        Next puzzle
+      </button>
+      <button className="btn" onClick={retry}>
+        Retry
+      </button>
+      <a className="btn" href={puzzle.url} target="_blank" rel="noreferrer">
+        Game ↗
+      </a>
+    </>
+  )
+
   // ---- review: your line and the best line on two boards, one slider for both
   if (reviewing && after && lines.played.length > 0 && lines.best.length > 0) {
-    const firstLabels = { played: labels(puzzle.fen, lines.played), best: labels(puzzle.fen, lines.best) }
+    const text = { played: labels(puzzle.fen, lines.played), best: labels(puzzle.fen, lines.best) }
     const board = (track: Track) => {
       const line = lines[track]
       const k = Math.min(playStep, line.length)
       const move = k > 0 ? line[k - 1] : undefined
-      const position = move ? move.after : puzzle.fen
       const first = line[0]
-      const chance = chances ? chances[track][Math.min(playStep, chances[track].length - 1)] : null
-      const name = track === 'played' ? 'Your move' : 'Best move'
       return (
         <figure className={`review-board ${track}`} key={track}>
           <figcaption>
-            <b>{name}</b>
+            <b>{track === 'played' ? 'Your move' : 'Best move'}</b>
             <span className="review-first">
-              {firstLabels[track][0]}
+              {text[track][0]}
               {track === 'played' && (puzzle.severity === 'blunder' ? '??' : '?')}
             </span>
-            <span className="review-now">{k > 1 ? `now at ${firstLabels[track][k - 1]}` : k === 1 ? 'just played' : 'not played yet'}</span>
+            {k > 1 && <span className="review-now">{text[track][k - 1]}</span>}
           </figcaption>
-          <MaterialRow fen={position} side={them} label={puzzle.opponent} />
-          <Board
-            fen={position}
-            orientation={puzzle.userColor}
+          <BoardFrame
+            fen={move ? move.after : puzzle.fen}
+            color={puzzle.userColor}
+            opponent={puzzle.opponent}
+            value={chances ? chances[track][Math.min(playStep, chances[track].length - 1)] : null}
             lastMove={move ? uciOf(move) : puzzle.oppMove}
             arrows={move ? NO_ARROWS : [{ from: first.from, to: first.to, color: track === 'played' ? 'red' : 'green' }]}
           />
-          <MaterialRow fen={position} side={puzzle.userColor} label="You" />
-          <div className="review-chance" title="Your winning chances in this position">
-            <div className="meter">
-              <div style={{ width: `${chance ?? 50}%` }} />
-            </div>
-            <span>{chance === null ? '…' : `${pct(chance)} winning chances`}</span>
-          </div>
         </figure>
       )
     }
     return (
       <div className="review">
-        <header className="review-head">
-          <div>
-            <p className="eyebrow">{index}</p>
-            <h1>What you should have played</h1>
-            <p className="context">
-              {side} to move · move {moveNo} · vs {puzzle.opponent} · {puzzle.speed} · {when(puzzle.date)}
-            </p>
-          </div>
-          <div className="actions">
-            <button className="btn primary" onClick={onNext} autoFocus>
-              Next puzzle
-            </button>
-            <button className="btn" onClick={retry}>
-              Retry
-            </button>
-            <a className="btn" href={puzzle.url} target="_blank" rel="noreferrer">
-              Open game ↗
-            </a>
-          </div>
-        </header>
-
         <div className="review-boards">
           {board('played')}
           {board('best')}
         </div>
 
-        <Playout fen={puzzle.fen} lines={lines} chances={chances} step={playStep} onStep={setPlayStep} />
-
-        <div className="review-notes">
+        <aside className="panel">
+          {head}
+          <div className="dock">
+            <div className="actions">{doneActions}</div>
+          </div>
           <div className="why">
             <h2>Why</h2>
             {after.why.map((line, i) => (
@@ -638,112 +655,83 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
             <dt>Result</dt>
             <dd>{note?.text}</dd>
             <dt>Cost</dt>
-            <dd>
-              Winning chances {pct(puzzle.wpBest)} → {pct(puzzle.wpPlayed)}
-              {puzzle.clock !== undefined && puzzle.clock < 60 ? `, with ${Math.round(puzzle.clock)}s on your clock` : ''}
-            </dd>
+            <dd>{cost}</dd>
             <dt>Theme</dt>
-            <dd>
-              {puzzle.themes.join(' · ')} · {puzzle.phase}
-            </dd>
+            <dd>{theme}</dd>
           </dl>
-        </div>
+        </aside>
+
+        <Playout fen={puzzle.fen} lines={lines} chances={chances} step={playStep} onStep={setPlayStep} />
       </div>
     )
   }
 
   return (
     <div className="train">
-      <div className="train-board">
-        <MaterialRow fen={shownFen} side={them} label={puzzle.opponent} />
-        <EvalBar color={puzzle.userColor} best={puzzle.wpBest} played={puzzle.wpPlayed} revealed={done} />
-        <Board
-          fen={shownFen}
-          orientation={puzzle.userColor}
-          lastMove={shownLast}
-          interactive={status === 'play' && !compare}
-          onMove={onMove}
-          arrows={arrows}
-        />
-        <MaterialRow fen={shownFen} side={puzzle.userColor} label="You" />
-      </div>
+      <BoardFrame
+        fen={shownFen}
+        color={puzzle.userColor}
+        opponent={puzzle.opponent}
+        value={done ? puzzle.wpBest : null}
+        lastMove={shownLast}
+        interactive={status === 'play' && !compare}
+        onMove={onMove}
+        arrows={arrows}
+      />
 
       <aside className="panel">
-        <p className="eyebrow">{index}</p>
-        <h1>{done ? 'What you should have played' : 'What should you have played?'}</h1>
-        <p className="context">
-          {side} to move · move {moveNo}
-          <br />
-          vs {puzzle.opponent} · {puzzle.speed} · {when(puzzle.date)}
-        </p>
+        {head}
 
-        <div className={`note ${note?.tone ?? 'info'}`} role="status">
-          {note?.text ??
-            (puzzle.userMoves > 1 ? `Find the best move. This one is ${puzzle.userMoves} moves deep.` : 'Find the move you missed.')}
-        </div>
-
-        {done && (
-          <div className="why" aria-live="polite">
-            <h2>Why</h2>
-            {after === null ? <p className="fine">Working it out…</p> : after.why.map((line, i) => <p key={i}>{line}</p>)}
+        <div className="dock">
+          <div className={`note ${note?.tone ?? 'info'}`} role="status" ref={noteEl}>
+            {note?.text ??
+              (puzzle.userMoves > 1 ? `Find the best move. This one is ${puzzle.userMoves} moves deep.` : 'Find the move you missed.')}
           </div>
-        )}
-
-        {done && (
-          <dl className="debrief">
-            <dt>Cost</dt>
-            <dd>
-              Winning chances {pct(puzzle.wpBest)} → {pct(puzzle.wpPlayed)}
-              {puzzle.clock !== undefined && puzzle.clock < 60 ? `, with ${Math.round(puzzle.clock)}s on your clock` : ''}
-            </dd>
-            <dt>Theme</dt>
-            <dd>
-              {puzzle.themes.join(' · ')} · {puzzle.phase}
-            </dd>
-          </dl>
-        )}
-
-        <div className="actions">
-          {done ? (
-            <>
-              <button className="btn primary" onClick={onNext} autoFocus>
-                Next puzzle
-              </button>
-              <button className={compare ? 'btn on' : 'btn'} onClick={toggleCompare} aria-pressed={compare}>
-                My move
-              </button>
-              <button className="btn" onClick={retry}>
-                Retry
-              </button>
-              <a className="btn" href={puzzle.url} target="_blank" rel="noreferrer">
-                Open game ↗
-              </a>
-            </>
-          ) : (
-            <>
-              <button
-                className="btn"
-                disabled={status !== 'play'}
-                onClick={() => {
-                  clean.current = false
-                  setHint(true)
-                }}
-              >
-                Hint
-              </button>
-              <button className="btn" disabled={status !== 'play'} onClick={showSolution}>
-                Solution
-              </button>
-              <button className={compare ? 'btn on' : 'btn'} onClick={toggleCompare} aria-pressed={compare}>
-                My move
-              </button>
-              <button className="btn ghost" onClick={onNext}>
-                Skip
-              </button>
-            </>
-          )}
+          <div className="actions">
+            {done ? (
+              doneActions
+            ) : (
+              <>
+                <button
+                  className="btn"
+                  disabled={status !== 'play'}
+                  onClick={() => {
+                    clean.current = false
+                    setHint(true)
+                  }}
+                >
+                  Hint
+                </button>
+                <button className="btn" disabled={status !== 'play'} onClick={showSolution}>
+                  Solution
+                </button>
+                <button className={compare ? 'btn on' : 'btn'} onClick={toggleCompare} aria-pressed={compare}>
+                  My move
+                </button>
+                <button className="btn ghost" onClick={onNext}>
+                  Skip
+                </button>
+              </>
+            )}
+          </div>
         </div>
-        {!done && <p className="fine">Hints, the solution and peeking at your move all count as a miss, so the puzzle returns sooner.</p>}
+
+        {done ? (
+          <>
+            <div className="why" aria-live="polite">
+              <h2>Why</h2>
+              {after === null ? <p className="fine">Working it out…</p> : after.why.map((line, i) => <p key={i}>{line}</p>)}
+            </div>
+            <dl className="debrief">
+              <dt>Cost</dt>
+              <dd>{cost}</dd>
+              <dt>Theme</dt>
+              <dd>{theme}</dd>
+            </dl>
+          </>
+        ) : (
+          <p className="fine">Hints, the solution and peeking at your move all count as a miss, so the puzzle returns sooner.</p>
+        )}
       </aside>
     </div>
   )
@@ -771,6 +759,8 @@ export function Train() {
   const [current, setCurrent] = useState<Puzzle | null>(null)
   const [seen, setSeen] = useState(1)
   const [caughtUp, setCaughtUp] = useState(false)
+  const [open, setOpen] = useState(false)
+  const active = (Object.keys(DEFAULTS) as (keyof Filters)[]).filter((k) => filters[k] !== DEFAULTS[k]).length
 
   const update = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch }
@@ -813,51 +803,77 @@ export function Train() {
 
   return (
     <div className="trainview">
-      <div className="filters">
-        <div className="seg small" role="radiogroup" aria-label="Order">
-          <button role="radio" aria-checked={filters.mode === 'smart'} className={filters.mode === 'smart' ? 'on' : ''} onClick={() => update({ mode: 'smart' })}>
-            Spaced repetition
-          </button>
-          <button role="radio" aria-checked={filters.mode === 'random'} className={filters.mode === 'random' ? 'on' : ''} onClick={() => update({ mode: 'random' })}>
-            Random
-          </button>
-        </div>
-        <select aria-label="Theme" value={filters.theme} onChange={(e) => update({ theme: e.target.value as Filters['theme'] })}>
-          <option value="all">All themes</option>
-          {THEMES.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <select aria-label="Time control" value={filters.speed} onChange={(e) => update({ speed: e.target.value as Filters['speed'] })}>
-          <option value="all">All time controls</option>
-          {['bullet', 'blitz', 'rapid', 'classical', 'daily'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select aria-label="Phase" value={filters.phase} onChange={(e) => update({ phase: e.target.value as Filters['phase'] })}>
-          <option value="all">Any phase</option>
-          <option>opening</option>
-          <option>middlegame</option>
-          <option>endgame</option>
-        </select>
-        <select aria-label="Period" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })}>
-          <option value={0}>Any date</option>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-          <option value={90}>Last 90 days</option>
-        </select>
-        <label className="check">
-          <input type="checkbox" checked={filters.blundersOnly} onChange={(e) => update({ blundersOnly: e.target.checked })} />
-          Blunders only
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={filters.noTimeTrouble} onChange={(e) => update({ noTimeTrouble: e.target.checked })} />
-          Skip time scrambles
-        </label>
+      <div className="toolbar">
         <span className="counts">
           {list.length} puzzles · {due} due · {fresh} new
         </span>
+        <button className={active ? 'btn small on' : 'btn small'} aria-expanded={open} onClick={() => setOpen(!open)}>
+          Filters{active ? ` · ${active}` : ''}
+        </button>
       </div>
+
+      {open && (
+        <div className="filters">
+          <label className="field">
+            Order
+            <select value={filters.mode} onChange={(e) => update({ mode: e.target.value as Filters['mode'] })}>
+              <option value="smart">Spaced repetition</option>
+              <option value="random">Random</option>
+            </select>
+          </label>
+          <label className="field">
+            Theme
+            <select value={filters.theme} onChange={(e) => update({ theme: e.target.value as Filters['theme'] })}>
+              <option value="all">All themes</option>
+              {THEMES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Time control
+            <select value={filters.speed} onChange={(e) => update({ speed: e.target.value as Filters['speed'] })}>
+              <option value="all">All time controls</option>
+              {['bullet', 'blitz', 'rapid', 'classical', 'daily'].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Phase
+            <select value={filters.phase} onChange={(e) => update({ phase: e.target.value as Filters['phase'] })}>
+              <option value="all">Any phase</option>
+              <option>opening</option>
+              <option>middlegame</option>
+              <option>endgame</option>
+            </select>
+          </label>
+          <label className="field">
+            Played
+            <select value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })}>
+              <option value={0}>Any date</option>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </select>
+          </label>
+          <div className="filters-foot">
+            <label className="check">
+              <input type="checkbox" checked={filters.blundersOnly} onChange={(e) => update({ blundersOnly: e.target.checked })} />
+              Blunders only
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={filters.noTimeTrouble} onChange={(e) => update({ noTimeTrouble: e.target.checked })} />
+              Skip time scrambles
+            </label>
+            {active > 0 && (
+              <button className="btn small ghost" onClick={() => update(DEFAULTS)}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {current ? (
         <PuzzlePlayer key={`${current.id}/${seen}`} puzzle={current} index={`Puzzle ${seen} this session`} onNext={next} />

@@ -114,6 +114,11 @@ a {
 .nav nav {
   display: flex;
   gap: 4px;
+  min-width: 0;
+}
+/* The username is the one link that can be long: let it give way first. */
+.nav nav a:last-child {
+  min-width: 0;
 }
 .nav nav a {
   text-decoration: none;
@@ -250,10 +255,6 @@ select {
   padding: 8px 18px;
   cursor: pointer;
 }
-.seg.small button {
-  padding: 5px 12px;
-  font-size: 0.88rem;
-}
 .seg button.on {
   background: var(--bg);
   color: var(--text);
@@ -317,11 +318,16 @@ select {
   opacity: 0.75;
 }
 
-/* Eval bar: your side at the bottom, as on the board. */
-.train-board {
+/* A board with its eval bar on the left and a material row above and below. */
+.boardwrap {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 8px 10px;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 6px 8px;
+  width: 100%;
+}
+.boardwrap > .board {
+  grid-column: 2;
+  grid-row: 2;
 }
 .material {
   grid-column: 2;
@@ -402,25 +408,30 @@ select {
 .evalbar.hidden {
   opacity: 0.35;
 }
-.evalbar-mark {
+.evalbar-num {
   position: absolute;
   left: 0;
   right: 0;
-  transform: translateY(50%);
-  transition: bottom 0.3s ease;
-  padding: 1px 0;
   font-size: 0.62rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
   text-align: center;
-  color: #fff;
   font-variant-numeric: tabular-nums;
 }
-.evalbar-mark.best {
-  background: #15781b;
+/* The number sits at the end of whoever is ahead, in a colour that reads on that end. */
+.evalbar-num.mine {
+  bottom: 5px;
+  color: #2b2b2b;
 }
-.evalbar-mark.played {
-  background: #b3261e;
+.evalbar-num.theirs {
+  top: 5px;
+  color: #ece9e4;
+}
+.evalbar.black .evalbar-num.mine {
+  color: #ece9e4;
+}
+.evalbar.black .evalbar-num.theirs {
+  color: #2b2b2b;
 }
 
 .legend {
@@ -443,35 +454,31 @@ select {
   background: #3fae69;
   margin-left: 8px;
 }
-/* Review: your line and the best line side by side. */
+/* Review: your line and the best line side by side, the panel where it is while solving. */
 .review {
+  /* Small enough that the boards and the strip below them fit a laptop screen together. */
+  --board: max(260px, 100dvh - 520px);
   display: grid;
-  gap: 16px;
-}
-.review-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px 24px;
-}
-.review-head h1 {
-  margin: 2px 0 4px;
+  grid-template-columns: minmax(0, calc(2 * var(--board) + 126px)) minmax(280px, 1fr);
+  gap: 16px 28px;
+  align-items: start;
 }
 .review-boards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  /* Leave room for the slider strip below on short screens. */
-  max-width: max(640px, min(100%, calc((100vh - 500px) * 2 + 60px)));
-  width: 100%;
-  margin: 0 auto;
+  gap: 14px;
+}
+.review > .panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 .review-board {
   margin: 0;
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  padding: 10px 12px 12px;
+  padding: 8px 10px 10px;
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -482,8 +489,9 @@ select {
 }
 .review-board figcaption {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   font-size: 0.9rem;
 }
 .review-board figcaption b {
@@ -513,50 +521,11 @@ select {
 .review-board.best cg-board square.last-move {
   background-color: rgb(52 168 96 / 0.5);
 }
-.review-chance {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.85rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.review-chance .meter div {
-  background: var(--bad);
-}
-.review-board.best .review-chance .meter div {
-  background: var(--good);
-}
-.review-notes {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 16px 28px;
-  align-items: start;
-}
-@media (max-width: 820px) {
-  .review-boards {
-    gap: 8px;
-    max-width: none;
-  }
-  .review-board {
-    padding: 8px 6px;
-  }
-  .review-board .material,
-  .review-now {
-    display: none;
-  }
-  .review-notes {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 .playout {
-  grid-column: 1 / -1;
   display: grid;
   gap: 8px;
   padding: 14px 20px 16px;
-  scroll-margin-bottom: 16px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -782,19 +751,6 @@ select {
   background: var(--line);
   color: var(--text);
 }
-@media (max-width: 820px) {
-  .playout {
-    padding: 14px 12px;
-  }
-  .playout-moves button {
-    font-size: 0.66rem;
-    padding: 5px 0;
-  }
-  .playout-step {
-    margin-left: 0;
-  }
-}
-
 /* ---------------------------------------------------------------- landing */
 
 .landing {
@@ -969,12 +925,47 @@ input.username {
 
 /* ---------------------------------------------------------------- train */
 
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.counts {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .filters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.field select {
+  width: 100%;
+}
+.filters-foot {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  margin-bottom: 20px;
+  gap: 8px 20px;
+  min-height: 30px;
+}
+.filters-foot .btn {
+  margin-left: auto;
 }
 .check {
   display: inline-flex;
@@ -987,16 +978,10 @@ input.username {
 .check input {
   accent-color: var(--gold);
 }
-.counts {
-  margin-left: auto;
-  font-size: 0.82rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
 
 .train {
   display: grid;
-  grid-template-columns: minmax(0, min(64vh, 600px)) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, min(100dvh - 190px, 620px)) minmax(280px, 1fr);
   gap: 32px;
   align-items: start;
 }
@@ -1004,6 +989,15 @@ input.username {
   display: grid;
   gap: 14px;
   align-content: start;
+  min-width: 0;
+}
+.panel-head {
+  display: grid;
+  gap: 6px;
+}
+.dock {
+  display: grid;
+  gap: 12px;
 }
 .context {
   color: var(--muted);
@@ -1113,11 +1107,16 @@ input.username {
   color: var(--muted);
 }
 
+.insights > .card {
+  display: flex;
+  flex-direction: column;
+}
 .hours {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(24, minmax(0, 1fr));
   gap: 3px;
-  height: 170px;
+  min-height: 170px;
 }
 .hour {
   display: flex;
@@ -1149,8 +1148,33 @@ input.username {
 /* ---------------------------------------------------------------- small screens */
 
 @media (max-width: 820px) {
+  main {
+    padding: 14px 14px 32px;
+  }
+  .nav {
+    padding: 12px 14px 0;
+  }
+  .nav {
+    gap: 8px;
+  }
+  .logo {
+    font-size: 1.2rem;
+  }
+  .nav nav {
+    gap: 0;
+  }
+  .nav nav a {
+    padding: 6px 9px;
+    font-size: 0.9rem;
+  }
+  .jobstrip {
+    width: calc(100% - 28px);
+  }
+  .foot {
+    padding: 12px 14px 20px;
+  }
+
   .landing,
-  .train,
   .insights {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1169,55 +1193,124 @@ input.username {
   .stats.wide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .train-board {
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 6px;
-    max-width: 560px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  .counts {
-    margin-left: 0;
-    flex-basis: 100%;
-  }
-}
-
-@media (max-width: 820px) {
   .board coords.squares {
     font-size: 8px;
   }
-}
 
-/* Keep the buttons right under the status line; the review boxes follow them. */
-.panel > .why,
-.panel > .debrief {
-  order: 2;
-}
+  .toolbar {
+    margin-bottom: 10px;
+  }
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 12px;
+  }
 
-.review-board .material {
-  grid-column: auto;
-}
-/* Let the review boards shrink with their column instead of pushing it wider. */
-.review-board {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 820px) {
-  .review-chance {
+  /*
+   * One column, in the order a thumb wants: who is to move, the board, the feedback, the buttons.
+   * The panel's parts become items of the page grid so they can sit on either side of the board.
+   */
+  .train,
+  .review {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: 10px;
   }
-  .review-board figcaption {
-    flex-wrap: wrap;
-    gap: 0 8px;
+  .panel {
+    display: contents;
   }
-}
-@media (max-width: 560px) {
-  /* Two boards on a phone are too small for a label on every square. */
-  .review-board coords.squares {
+  .panel > * {
+    order: 3;
+  }
+  .panel > .panel-head {
+    order: 0;
+  }
+  .panel-head .eyebrow,
+  .panel-head h1,
+  .wide-only,
+  .playout .keys {
     display: none;
   }
+  .context {
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .boardwrap {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 4px 6px;
+  }
+  .material {
+    min-height: 22px;
+    font-size: 0.82rem;
+  }
+  .evalbar-num {
+    font-size: 0.56rem;
+  }
+  /* Keep the board small enough that the feedback and the buttons under it stay on screen. */
+  .train > .boardwrap {
+    order: 1;
+    max-width: max(250px, min(560px, 100dvh - 280px));
+    margin: 0 auto;
+  }
+  .train .panel > .dock {
+    order: 2;
+  }
+  .dock {
+    gap: 8px;
+  }
+  .note {
+    padding: 8px 12px;
+  }
+  .actions .btn {
+    flex: 1 1 auto;
+    padding: 9px 10px;
+  }
+
+  .review .panel > .dock {
+    order: 1;
+  }
+  .review-boards {
+    order: 2;
+    gap: 8px;
+  }
+  .review > .playout {
+    order: 3;
+  }
+  .review .panel > .why {
+    order: 4;
+  }
+  .review .panel > .debrief {
+    order: 5;
+  }
+  .review-board {
+    padding: 6px;
+    gap: 4px;
+  }
+  /* Two boards on a phone: a slim bar, and no room for material rows or a label on every square. */
+  .review-board .boardwrap {
+    grid-template-columns: 6px minmax(0, 1fr);
+    gap: 0 4px;
+  }
+  .review-board .material,
+  .review-board .evalbar-num,
+  .review-board coords.squares,
+  .playout-moves {
+    display: none;
+  }
+  .review-board figcaption {
+    font-size: 0.82rem;
+  }
+  .review-board figcaption b {
+    font-size: 0.95rem;
+  }
+  .playout {
+    padding: 12px;
+  }
+  .playout-step {
+    margin-left: 0;
+  }
 }
+
 .foot a {
   color: inherit;
   text-decoration: underline;
@@ -1225,4 +1318,7 @@ input.username {
 }
 .foot a:hover {
   color: var(--gold);
+}
+.import > .btn:not(.big) {
+  justify-self: start;
 }

@@ -58,7 +58,7 @@ function ImportForm({ compact }: { compact?: boolean }) {
       )}
       <div className="import-row">
         <label>
-          Games
+          Fetch
           <select value={max} onChange={(e) => setMax(Number(e.target.value))}>
             {[25, 50, 100, 200, 500].map((n) => (
               <option key={n} value={n}>
@@ -81,7 +81,7 @@ function ImportForm({ compact }: { compact?: boolean }) {
           ))}
         </div>
       </div>
-      <button className="btn primary big" disabled={!username.trim() || !speeds.length}>
+      <button className={compact ? 'btn' : 'btn primary big'} disabled={!username.trim() || !speeds.length}>
         {compact ? 'Check for new games' : 'Find my blunders'}
       </button>
     </form>
