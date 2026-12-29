@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
+import { sharedCode, sharedUrl, useOnScreen } from './lib/share.ts'
 import { useStore } from './lib/store.ts'
 import { Home } from './views/Home.tsx'
 import { Insights } from './views/Insights.tsx'
-import { Train } from './views/Train.tsx'
+import { SharedPuzzle, Train } from './views/Train.tsx'
 
 type Route = 'home' | 'train' | 'insights'
 
-function currentRoute(): Route {
-  const h = location.hash.replace(/^#\/?/, '')
+function routeOf(hash: string): Route {
+  const h = hash.replace(/^#\/?/, '')
   return h === 'train' || h === 'insights' ? h : 'home'
 }
 
@@ -34,16 +35,33 @@ export function Logo() {
 
 export default function App() {
   const { ready, profile, job, puzzles } = useStore()
-  const [route, setRoute] = useState<Route>(currentRoute)
+  const [hash, setHash] = useState(location.hash)
+  const onScreen = useOnScreen()
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    const onHash = () => setRoute(currentRoute())
+    const onHash = () => setHash(location.hash)
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   if (!ready) return null
-  const view = profile ? route : 'home'
+  // A puzzle link opens for anyone; everything else needs your games first.
+  const code = sharedCode(hash)
+  const view = code !== null ? 'shared' : profile ? routeOf(hash) : 'home'
+
+  const copyLink = async () => {
+    const url = sharedUrl(onScreen!)
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      // No clipboard access (an old browser, or a page not served over https): show it to copy by hand.
+      window.prompt('Copy this link', url)
+      return
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
   const working = job && (job.phase === 'fetching' || job.phase === 'analyzing')
 
   return (
@@ -80,6 +98,7 @@ export default function App() {
         {view === 'home' && <Home />}
         {view === 'train' && <Train />}
         {view === 'insights' && <Insights />}
+        {view === 'shared' && <SharedPuzzle code={code!} />}
       </main>
 
       <footer className="foot">
@@ -87,6 +106,14 @@ export default function App() {
         <a href="https://github.com/robbederks/hungqueen" target="_blank" rel="noreferrer">
           Source code
         </a>
+        {onScreen && (
+          <>
+            {' · '}
+            <button className="linklike" onClick={copyLink}>
+              {copied ? 'Link copied' : 'Copy puzzle link'}
+            </button>
+          </>
+        )}
       </footer>
     </>
   )

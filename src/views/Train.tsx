@@ -5,6 +5,7 @@ import { MoveText } from '../components/MoveText.tsx'
 import { flipScore, PIECE_VALUE, playUci, uciOf, winPct } from '../lib/chessutil.ts'
 import { pool } from '../lib/engine.ts'
 import { explainPuzzle, type Aftermath } from '../lib/explain.ts'
+import { decodeShared, setOnScreen } from '../lib/share.ts'
 import { recordResult, useStore } from '../lib/store.ts'
 import type { Phase, Progress, Puzzle, Speed, Theme } from '../types.ts'
 
@@ -314,13 +315,32 @@ function Playout({
 
 // ------------------------------------------------------------------ one puzzle
 
+/** Search size for judging a move you try. The engine's own move is measured with the same budget, so the two compare fairly. */
+const CHECK_NODES = 250_000
+/** Gaps in winning chances, in points: under the first a move is as good as the best, under the second it is only slightly worse. */
+const AS_GOOD = 5
+const SLIGHTLY_WORSE = 10
+
 type Status = 'intro' | 'play' | 'checking' | 'wrong' | 'reveal' | 'done'
 interface Note {
-  tone: 'good' | 'bad' | 'info'
+  tone: 'good' | 'bad' | 'warn' | 'info'
   text: string
 }
 
-function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string; onNext: () => void }) {
+function PuzzlePlayer({
+  puzzle,
+  index,
+  onNext,
+  nextLabel = 'Next puzzle',
+  record = true,
+}: {
+  puzzle: Puzzle
+  index: string
+  onNext: () => void
+  nextLabel?: string
+  /** False for a puzzle opened from a link: it is not yours, so it is not scheduled or skipped. */
+  record?: boolean
+}) {
   const chess = useRef(new Chess(puzzle.fen))
   const [fen, setFen] = useState(puzzle.preFen ?? puzzle.fen)
   const [lastMove, setLastMove] = useState<string | undefined>()
@@ -367,13 +387,19 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
       setHint(false)
       if (!recorded.current) {
         recorded.current = true
-        recordResult(puzzle, clean.current)
+        if (record) recordResult(puzzle, clean.current)
       }
       // Let the last move land, then open the review.
       later(1100, () => setReviewing(true))
     },
-    [puzzle],
+    [puzzle, record],
   )
+
+  // What the footer's "copy puzzle link" hands out: this puzzle and the feedback showing right now.
+  useEffect(() => {
+    setOnScreen({ p: puzzle, said: note?.text })
+    return () => setOnScreen(null)
+  }, [puzzle, note])
 
   const sync = (uci?: string) => {
     setFen(chess.current.fen())
@@ -397,6 +423,30 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
     })
   }
 
+  /** Your winning chances after the engine's move at each step, measured like a move you try. */
+  const baselines = useRef(new Map<number, Promise<number>>())
+  const bestChance = (at: number, fen: string) => {
+    let known = baselines.current.get(at)
+    if (!known) {
+      const c = new Chess(fen)
+      playUci(c, puzzle.line[at])
+      known = c.isCheckmate()
+        ? Promise.resolve(100)
+        : c.isGameOver()
+          ? Promise.resolve(50)
+          : pool
+              .evaluate(c.fen(), CHECK_NODES, true)
+              .then((r) => winPct(flipScore(r.score)))
+              .catch(() => puzzle.wpBest)
+      baselines.current.set(at, known)
+    }
+    return known
+  }
+  // Have it ready before you move, so a check takes one search instead of two.
+  useEffect(() => {
+    if (status === 'play') void bestChance(step, chess.current.fen())
+  }, [status, step])
+
   const onMove = (from: string, to: string) => {
     if (status !== 'play') return
     const expected = puzzle.line[step]
@@ -415,23 +465,32 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
     setNote({ tone: 'info', text: `Checking ${move.san}…` })
     const position = chess.current.fen()
     const over = chess.current.isGameOver()
-    const verdict = over ? Promise.resolve(50) : pool.evaluate(position, 250_000, true).then((r) => winPct(flipScore(r.score)))
-    verdict
-      .then((wp) => {
+    const verdict = over ? Promise.resolve(50) : pool.evaluate(position, CHECK_NODES, true).then((r) => winPct(flipScore(r.score)))
+    Promise.all([verdict, bestChance(step, move.before)])
+      .then(([wp, best]) => {
         if (!alive.current) return
-        if (wp >= puzzle.wpBest - 5) {
+        const gap = best - wp
+        if (gap < AS_GOOD) {
           finish({ tone: 'good', text: `${move.san} works too. The engine preferred ${puzzle.lineSan[step]}.` })
           return
         }
-        clean.current = false
-        setStatus('wrong')
-        setNote({
-          tone: 'bad',
-          text:
-            uci === puzzle.played && step === 0
+        const fromGame = uci === puzzle.played && step === 0
+        if (gap < SLIGHTLY_WORSE) {
+          // Not a mistake, so not a miss: just not the move this puzzle is about.
+          setNote({
+            tone: 'warn',
+            text: `${move.san} is ${fromGame ? 'what you played, and it is ' : ''}not bad (${pct(wp)}), but there is a better move (${pct(best)}). Try again.`,
+          })
+        } else {
+          clean.current = false
+          setNote({
+            tone: 'bad',
+            text: fromGame
               ? `${move.san} is what you played in the game. Try again.`
-              : `${move.san} drops your winning chances to ${pct(wp)}. Try again.`,
-        })
+              : `${move.san} leaves you at ${pct(wp)}; the best move keeps ${pct(best)}. Try again.`,
+          })
+        }
+        setStatus('wrong')
         later(900, () => {
           chess.current.undo()
           sync(step === 0 ? puzzle.oppMove : puzzle.line[step - 1])
@@ -594,14 +653,16 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
   const doneActions = (
     <>
       <button className="btn primary" onClick={onNext} autoFocus>
-        Next puzzle
+        {nextLabel}
       </button>
       <button className="btn" onClick={retry}>
         Retry
       </button>
-      <a className="btn" href={puzzle.url} target="_blank" rel="noreferrer">
-        Game ↗
-      </a>
+      {puzzle.url && (
+        <a className="btn" href={puzzle.url} target="_blank" rel="noreferrer">
+          Game ↗
+        </a>
+      )}
     </>
   )
 
@@ -711,9 +772,11 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
                 <button className={compare ? 'btn on' : 'btn'} onClick={toggleCompare} aria-pressed={compare}>
                   My move
                 </button>
-                <button className="btn ghost" onClick={onNext}>
-                  Skip
-                </button>
+                {record && (
+                  <button className="btn ghost" onClick={onNext}>
+                    Skip
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -759,6 +822,35 @@ const THEMES: Theme[] = [
   'Promotion',
   'Positional',
 ]
+
+/** A puzzle opened from a link someone copied. It plays like any other, but nothing about it is saved. */
+export function SharedPuzzle({ code }: { code: string }) {
+  const { profile } = useStore()
+  const shared = useMemo(() => decodeShared(code), [code])
+  if (!shared) {
+    return (
+      <div className="empty card">
+        <h1>This puzzle link does not work</h1>
+        <p>It may have been cut off when it was copied.</p>
+        <a className="btn primary" href="#/">
+          Go to Hung Queen
+        </a>
+      </div>
+    )
+  }
+  return (
+    <PuzzlePlayer
+      key={code}
+      puzzle={shared.p}
+      index="Shared puzzle"
+      record={false}
+      nextLabel={profile ? 'Back to training' : 'Try it with your games'}
+      onNext={() => {
+        location.hash = profile ? '/train' : '/'
+      }}
+    />
+  )
+}
 
 export function Train() {
   const { puzzles, progress, job } = useStore()

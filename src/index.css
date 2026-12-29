@@ -301,6 +301,9 @@ select {
 .note.bad {
   border-left-color: var(--bad);
 }
+.note.warn {
+  border-left-color: var(--gold);
+}
 
 /* ---------------------------------------------------------------- board */
 
@@ -1311,12 +1314,21 @@ input.username {
   }
 }
 
-.foot a {
+.foot a,
+.linklike {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.foot a:hover {
+.linklike {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.foot a:hover,
+.linklike:hover {
   color: var(--gold);
 }
 .import > .btn:not(.big) {
