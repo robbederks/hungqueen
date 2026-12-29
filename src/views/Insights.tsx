@@ -141,7 +141,7 @@ export function Insights() {
 
       <section className="card">
         <h2>What you keep missing</h2>
-        <p className="sub">Puzzles by theme. A puzzle can carry more than one.</p>
+        <p className="sub">Puzzles by theme.</p>
         <Bars rows={d.themes} tone="bad" format={String} />
       </section>
 

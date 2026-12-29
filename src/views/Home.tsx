@@ -104,7 +104,6 @@ function Landing() {
         </p>
         <ImportForm />
         {job?.phase === 'error' && <p className="note bad">{job.error}</p>}
-        <p className="fine">Only public games are read. The analysis runs in this browser tab.</p>
       </section>
       <aside className="hero-board">
         <Board fen={HERO_FEN} orientation="w" arrows={HERO_ARROWS} />
@@ -139,7 +138,6 @@ function Player() {
   const now = Date.now()
   const due = puzzles.filter((p) => progress[p.id] && progress[p.id].due <= now).length
   const fresh = puzzles.filter((p) => !progress[p.id]).length
-  const local = games.filter((g) => g.analyzedBy === 'local').length
 
   return (
     <div className="player">
@@ -198,11 +196,6 @@ function Player() {
             <ImportForm compact />
           </>
         )}
-        {local > 0 && (
-          <p className="fine">
-            {local} of {games.length} games had no server analysis and were analysed by Stockfish in this browser.
-          </p>
-        )}
       </section>
 
       <section className="card quiet">
@@ -223,7 +216,7 @@ function Player() {
             Delete my data
           </button>
         )}
-        <p className="fine">Puzzles and progress are stored in this browser only. Switching player keeps them for next time.</p>
+        <p className="fine">Switching player keeps your puzzles and progress.</p>
       </section>
     </div>
   )
