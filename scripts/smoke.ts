@@ -2,7 +2,7 @@
 //   node scripts/smoke.ts <lichess-username> [games]
 import { createRequire } from 'node:module'
 import { analyzeGame } from '../src/lib/analyze.ts'
-import { explainPuzzle } from '../src/lib/explain.ts'
+import { explainPuzzle, plain } from '../src/lib/explain.ts'
 import { parseLichessGame } from '../src/lib/importers.ts'
 import { UciEngine } from '../src/lib/uci.ts'
 import type { Evaluator } from '../src/types.ts'
@@ -51,7 +51,7 @@ for (const line of lines) {
       `  ply ${p.ply} ${p.severity} played ${p.playedSan} (${p.wpBest.toFixed(0)}% -> ${p.wpPlayed.toFixed(0)}%) best ${p.lineSan.join(' ')} [${p.themes.join(', ')}] ${p.phase}`,
     )
     console.log(`    ${p.fen}`)
-    for (const line of (await explainPuzzle(p, evaluate)).why) console.log(`    > ${line}`)
+    for (const line of (await explainPuzzle(p, evaluate)).why) console.log(`    > ${plain(line)}`)
   }
 }
 process.exit(0)

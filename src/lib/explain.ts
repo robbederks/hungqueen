@@ -10,15 +10,42 @@ const NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: '
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
 const sideName = (c: Color) => (c === 'w' ? 'White' : 'Black')
 
+/** A move inside explanation text, with the position it leads to: [[san|fen after the move|from+to]]. */
+const ref = (m: Move) => `[[${m.san}|${m.after}|${m.from}${m.to}]]`
+const REF = /\[\[([^|\]]+)\|([^|\]]+)\|([^\]]+)\]\]/g
+
+export interface MoveRef {
+  san: string
+  /** The position after the move. */
+  fen: string
+  uci: string
+}
+
+/** Split explanation text into plain text and the moves mentioned in it. */
+export function parseMoves(text: string): (string | MoveRef)[] {
+  const out: (string | MoveRef)[] = []
+  let at = 0
+  for (const m of text.matchAll(REF)) {
+    if (m.index > at) out.push(text.slice(at, m.index))
+    out.push({ san: m[1], fen: m[2], uci: m[3] })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push(text.slice(at))
+  return out
+}
+
+/** Explanation text without the move markup. */
+export const plain = (text: string) => text.replace(REF, '$1')
+
 /** "17. Qxb7 Rb8 18. Qa6" starting from whoever is to move in `fen`. */
-export function numbered(fen: string, sans: string[]): string {
+export function numbered(fen: string, moves: Move[]): string {
   const parts = fen.split(' ')
   let n = Number(parts[5]) || 1
   let white = parts[1] === 'w'
   const out: string[] = []
-  sans.forEach((san, i) => {
-    if (white) out.push(`${n}. ${san}`)
-    else out.push(i === 0 ? `${n}… ${san}` : san)
+  moves.forEach((m, i) => {
+    if (white) out.push(`${n}. ${ref(m)}`)
+    else out.push(i === 0 ? `${n}… ${ref(m)}` : ref(m))
     if (!white) n++
     white = !white
   })
@@ -164,7 +191,7 @@ export function explain(x: ExplainInput): string[] {
   if (x.theyMateIn !== undefined && x.refutation.length) {
     const shown = x.refutation.slice(0, Math.min(x.refutation.length, x.theyMateIn * 2 - 1, 7))
     out.push(
-      `${x.played.san} allows ${x.theyMateIn === 1 ? 'checkmate' : `mate in ${x.theyMateIn}`}: ${numbered(x.fen, [x.played.san, ...shown.map((m) => m.san)])}.`,
+      `${ref(x.played)} allows ${x.theyMateIn === 1 ? 'checkmate' : `mate in ${x.theyMateIn}`}: ${numbered(x.fen, [x.played, ...shown])}.`,
     )
   } else if (bad.net <= -1 && reply) {
     const what = describe(bad.lost, bad.won)
@@ -182,15 +209,15 @@ export function explain(x: ExplainInput): string[] {
           ? ` The ${NAME[target.type]} can simply be taken on ${target.square}.`
           : ` It leaves your ${NAME[target.type]} on ${target.square} without enough protection.`
     } else if (target && reply.captured && afterPlayed.attackers(target.square, me).includes(reply.to)) {
-      how = ` ${reply.san} removes the ${NAME[reply.captured]} that was defending ${target.square}.`
+      how = ` ${ref(reply)} removes the ${NAME[reply.captured]} that was defending ${target.square}.`
     } else if (fork.length) {
-      how = ` ${reply.san} attacks your ${fork.slice(0, 2).join(' and your ')} at once.`
+      how = ` ${ref(reply)} attacks your ${fork.slice(0, 2).join(' and your ')} at once.`
     } else if (reply.san.includes('+')) {
-      how = ` ${reply.san} comes with check, so you have no time to save everything.`
+      how = ` ${ref(reply)} comes with check, so you have no time to save everything.`
     }
-    out.push(`${x.played.san} loses ${what}: ${numbered(x.fen, [x.played.san, ...shown.map((m) => m.san)])}.${how}`)
+    out.push(`${ref(x.played)} loses ${what}: ${numbered(x.fen, [x.played, ...shown])}.${how}`)
   } else if (bad.theyPromote) {
-    out.push(`${x.played.san} lets ${them} promote a pawn: ${numbered(x.fen, [x.played.san, ...x.refutation.slice(0, 6).map((m) => m.san)])}.`)
+    out.push(`${ref(x.played)} lets ${them} promote a pawn: ${numbered(x.fen, [x.played, ...x.refutation.slice(0, 6)])}.`)
   }
 
   const file = doubledPawnFile(x.refutation, me)
@@ -199,14 +226,14 @@ export function explain(x: ExplainInput): string[] {
   // ---- what the best move does
   const bestLine = [x.best, ...x.continuation]
   const good = tally(bestLine, me)
-  const bestShown = (n: number) => numbered(x.fen, bestLine.slice(0, n).map((m) => m.san))
+  const bestShown = (n: number) => numbered(x.fen, bestLine.slice(0, n))
   const before = new Chess(x.fen)
 
   if (x.youMateIn !== undefined) {
     out.push(
       x.youMateIn === 1
-        ? `${x.best.san} is checkmate.`
-        : `${x.best.san} forces mate in ${x.youMateIn}: ${bestShown(Math.min(bestLine.length, x.youMateIn * 2 - 1))}.`,
+        ? `${ref(x.best)} is checkmate.`
+        : `${ref(x.best)} forces mate in ${x.youMateIn}: ${bestShown(Math.min(bestLine.length, x.youMateIn * 2 - 1))}.`,
     )
   } else if (good.net >= 1) {
     const what = describe(good.won, good.lost)
@@ -218,34 +245,34 @@ export function explain(x: ExplainInput): string[] {
     } else if (fork.length) {
       how = ` It attacks the ${fork.slice(0, 2).join(' and the ')} at once.`
     }
-    out.push(`${x.best.san} wins ${what}: ${bestShown(good.upTo + 1)}.${how}`)
+    out.push(`${ref(x.best)} wins ${what}: ${bestShown(good.upTo + 1)}.${how}`)
   } else if (target) {
     const piece = `${NAME[target.type]} on ${target.square}`
     const defendersBefore = before.attackers(target.square, me).length
     const defendersAfter = new Chess(x.best.after).attackers(target.square, me).length
     const probeResult = x.probe && x.probe.length > 1 ? tally(x.probe, me) : null
     if (x.best.from === target.square) {
-      out.push(`${x.best.san} moves the ${NAME[target.type]} out of danger.`)
+      out.push(`${ref(x.best)} moves the ${NAME[target.type]} out of danger.`)
     } else if (reply && x.best.to === reply.from) {
-      out.push(`${x.best.san} takes the ${NAME[reply.piece]} that was about to cause the trouble.`)
+      out.push(`${ref(x.best)} takes the ${NAME[reply.piece]} that was about to cause the trouble.`)
     } else if (before.get(target.square) && defendersAfter > defendersBefore) {
       out.push(
-        `${x.best.san} gives your ${piece} another defender` +
+        `${ref(x.best)} gives your ${piece} another defender` +
           (probeResult && probeResult.net >= 0
-            ? `, so ${reply!.san} no longer wins anything: ${numbered(x.best.after, x.probe!.slice(0, 4).map((m) => m.san))}.`
+            ? `, so ${ref(x.probe![0])} no longer wins anything: ${numbered(x.best.after, x.probe!.slice(0, 4))}.`
             : '.'),
       )
     } else if (probeResult && probeResult.net >= 0) {
-      out.push(`After ${x.best.san} the same idea no longer works: ${numbered(x.best.after, x.probe!.slice(0, 4).map((m) => m.san))}.`)
+      out.push(`After ${ref(x.best)} the same idea no longer works: ${numbered(x.best.after, x.probe!.slice(0, 4))}.`)
     } else {
-      out.push(`${x.best.san} keeps everything protected: ${bestShown(Math.min(bestLine.length, 5))}.`)
+      out.push(`${ref(x.best)} keeps everything protected: ${bestShown(Math.min(bestLine.length, 5))}.`)
     }
   }
 
   // ---- nothing concrete to point at
   if (!out.length) {
     out.push(
-      `No tactic decides this one, it is a positional call. After ${numbered(x.fen, [x.played.san, ...x.refutation.slice(0, 3).map((m) => m.san)])} the engine gives you ${pct(x.wpPlayed)}; after ${bestShown(Math.min(bestLine.length, 4))} it gives you ${pct(x.wpBest)}.`,
+      `No tactic decides this one, it is a positional call. After ${numbered(x.fen, [x.played, ...x.refutation.slice(0, 3)])} the engine gives you ${pct(x.wpPlayed)}; after ${bestShown(Math.min(bestLine.length, 4))} it gives you ${pct(x.wpBest)}.`,
     )
   } else if (x.youMateIn === undefined && good.net < 1 && !target) {
     out.push(`The engine's choice was ${bestShown(Math.min(bestLine.length, 5))}, which keeps you at ${pct(x.wpBest)}.`)

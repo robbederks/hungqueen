@@ -1,7 +1,7 @@
 // Explain one position from the command line.
 //   node scripts/explain-fen.ts "<fen>" <played-uci> <best-uci>
 import { createRequire } from 'node:module'
-import { explainPuzzle } from '../src/lib/explain.ts'
+import { explainPuzzle, plain } from '../src/lib/explain.ts'
 import { UciEngine } from '../src/lib/uci.ts'
 import type { Evaluator, Puzzle } from '../src/types.ts'
 
@@ -17,5 +17,5 @@ const evaluate: Evaluator = (f, nodes) => {
   return p
 }
 const puzzle = { fen, played, line: [best], userColor: fen.split(' ')[1], wpBest: 50, wpPlayed: 35 } as Puzzle
-for (const line of (await explainPuzzle(puzzle, evaluate)).why) console.log(line)
+for (const line of (await explainPuzzle(puzzle, evaluate)).why) console.log(plain(line))
 process.exit(0)

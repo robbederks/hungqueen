@@ -1,6 +1,7 @@
 import { Chess, type Move } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board, type Arrow } from '../components/Board.tsx'
+import { MoveText } from '../components/MoveText.tsx'
 import { flipScore, PIECE_VALUE, playUci, uciOf, winPct } from '../lib/chessutil.ts'
 import { pool } from '../lib/engine.ts'
 import { explainPuzzle, type Aftermath } from '../lib/explain.ts'
@@ -648,7 +649,9 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
           <div className="why">
             <h2>Why</h2>
             {after.why.map((line, i) => (
-              <p key={i}>{line}</p>
+              <p key={i}>
+                <MoveText text={line} orientation={puzzle.userColor} />
+              </p>
             ))}
           </div>
           <dl className="debrief">
@@ -720,7 +723,11 @@ function PuzzlePlayer({ puzzle, index, onNext }: { puzzle: Puzzle; index: string
           <>
             <div className="why" aria-live="polite">
               <h2>Why</h2>
-              {after === null ? <p className="fine">Working it out…</p> : after.why.map((line, i) => <p key={i}>{line}</p>)}
+              {after === null ? <p className="fine">Working it out…</p> : after.why.map((line, i) => (
+                    <p key={i}>
+                      <MoveText text={line} orientation={puzzle.userColor} />
+                    </p>
+                  ))}
             </div>
             <dl className="debrief">
               <dt>Cost</dt>
