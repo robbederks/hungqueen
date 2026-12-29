@@ -83,7 +83,7 @@ export default function App() {
       </main>
 
       <footer className="foot">
-        Runs entirely in your browser. Not affiliated with Lichess or Chess.com. ·{' '}
+        Runs entirely in your browser. Cookieless visit counts only. Not affiliated with Lichess or Chess.com. ·{' '}
         <a href="https://github.com/robbederks/hungqueen" target="_blank" rel="noreferrer">
           Source code
         </a>
