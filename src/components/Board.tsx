@@ -69,6 +69,9 @@ export function Board({ fen, orientation, lastMove, interactive = false, onMove,
 
   useEffect(() => {
     api.current = Chessground(el.current!, {
+      // Start on the position itself: otherwise every piece slides in from the starting position.
+      fen,
+      orientation: side(orientation) as 'white' | 'black',
       coordinates: true,
       coordinatesOnSquares: true,
       animation: { duration: 220 },

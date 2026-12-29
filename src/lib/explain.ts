@@ -10,12 +10,14 @@ const NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: '
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
 const sideName = (c: Color) => (c === 'w' ? 'White' : 'Black')
 
-/** A move inside explanation text, with the position it leads to: [[san|fen after the move|from+to]]. */
-const ref = (m: Move) => `[[${m.san}|${m.after}|${m.from}${m.to}]]`
-const REF = /\[\[([^|\]]+)\|([^|\]]+)\|([^\]]+)\]\]/g
+/** A move inside explanation text, with the positions around it: [[san|fen before|fen after|from+to]]. */
+const ref = (m: Move) => `[[${m.san}|${m.before}|${m.after}|${m.from}${m.to}]]`
+const REF = /\[\[([^|\]]+)\|([^|\]]+)\|([^|\]]+)\|([^\]]+)\]\]/g
 
 export interface MoveRef {
   san: string
+  /** The position the move is played in. */
+  before: string
   /** The position after the move. */
   fen: string
   uci: string
@@ -27,7 +29,7 @@ export function parseMoves(text: string): (string | MoveRef)[] {
   let at = 0
   for (const m of text.matchAll(REF)) {
     if (m.index > at) out.push(text.slice(at, m.index))
-    out.push({ san: m[1], fen: m[2], uci: m[3] })
+    out.push({ san: m[1], before: m[2], fen: m[3], uci: m[4] })
     at = m.index + m[0].length
   }
   if (at < text.length) out.push(text.slice(at))

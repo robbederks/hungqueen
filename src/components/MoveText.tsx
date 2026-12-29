@@ -6,6 +6,20 @@ import { Board } from './Board.tsx'
 /** Outer size of the pop-up: a 208px board (26px squares) plus its frame. */
 const BOX = 222
 
+/** The pop-up board: it opens on the position before the move, then plays it, so only that piece moves. */
+function Peek({ move, orientation, at }: { move: MoveRef; orientation: 'w' | 'b'; at: { left: number; top: number } }) {
+  const [played, setPlayed] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setPlayed(true), 120)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="peek" style={at} role="tooltip">
+      <Board fen={played ? move.fen : move.before} orientation={orientation} lastMove={played ? move.uci : undefined} />
+    </div>
+  )
+}
+
 /** A written move. Hover, focus or tap it to see the position after it on a small board. */
 function Mv({ move, orientation }: { move: MoveRef; orientation: 'w' | 'b' }) {
   const el = useRef<HTMLButtonElement>(null)
@@ -52,13 +66,7 @@ function Mv({ move, orientation }: { move: MoveRef; orientation: 'w' | 'b' }) {
       >
         {move.san}
       </button>
-      {at &&
-        createPortal(
-          <div className="peek" style={at} role="tooltip">
-            <Board fen={move.fen} orientation={orientation} lastMove={move.uci} />
-          </div>,
-          document.body,
-        )}
+      {at && createPortal(<Peek move={move} orientation={orientation} at={at} />, document.body)}
     </>
   )
 }
