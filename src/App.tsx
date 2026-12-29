@@ -83,12 +83,10 @@ export default function App() {
       </main>
 
       <footer className="foot">
-        Runs entirely in your browser: your games are analysed on your own machine and nothing is uploaded. Not affiliated with
-        Lichess or Chess.com. Free and open source:{' '}
+        Runs entirely in your browser. Not affiliated with Lichess or Chess.com. ·{' '}
         <a href="https://github.com/robbederks/hungqueen" target="_blank" rel="noreferrer">
-          source on GitHub
+          Source code
         </a>
-        .
       </footer>
     </>
   )
