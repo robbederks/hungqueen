@@ -30,7 +30,7 @@ Free, no account, no backend. Everything runs in your browser, including Stockfi
 - **Insights**: themes you keep missing, blunders by hour of day, dangerous and safe openings, which pieces you blunder with.
 - **Board extras**: eval bar, captured material and points, coordinates on every square, and right-click arrows as on Lichess.
 
-Games, puzzles and progress are stored in the browser's IndexedDB; your games are never uploaded. The hosted site at hungqueen.com reports a few usage events (import started and finished, puzzle solved or missed) to PostHog together with the chess username, and counts page views with Cloudflare Web Analytics. A copy you run yourself reports nothing.
+Games, puzzles and progress are stored in the browser's IndexedDB; your games are never uploaded. The hosted site at hungqueen.com uses PostHog for usage analytics (page views, clicks, imports and puzzle results, tied to the chess username) and Cloudflare Web Analytics for page views. A copy you run yourself reports nothing.
 
 <p align="center">
   <img src="docs/review.png" alt="After a puzzle: your move and the best move played out on two boards" width="820">
