@@ -168,6 +168,14 @@ export function recordResult(puzzle: Puzzle, ok: boolean) {
   if (state.profile) track('puzzle', state.profile, { clean: ok, theme: puzzle.themes[0] ?? '', severity: puzzle.severity })
 }
 
+/** The review looks at a puzzle more closely than the import did, so it may know better what the puzzle is about. */
+export function relabel(puzzle: Puzzle, themes: Puzzle['themes']) {
+  if (themes.join() === puzzle.themes.join() || !state.puzzles.includes(puzzle)) return
+  const fixed = { ...puzzle, themes }
+  set({ puzzles: state.puzzles.map((p) => (p === puzzle ? fixed : p)) })
+  void db.savePuzzle(fixed)
+}
+
 export async function forgetProfile() {
   stopImport()
   if (state.profile) await db.deleteProfile(profileKey(state.profile))

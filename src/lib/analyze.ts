@@ -1,6 +1,7 @@
 import { Chess, type Move } from 'chess.js'
 import type { Evaluator, Game, GameStats, PieceLetter, Puzzle, Score } from '../types.ts'
 import { flipScore, playUci, uciOf, winPct } from './chessutil.ts'
+import { story } from './explain/facts.ts'
 import { detectThemes, phaseOf } from './themes.ts'
 
 /** Plies skipped at the start of every game: nobody needs a puzzle about move two. */
@@ -198,7 +199,19 @@ export async function analyzeGame(game: Game, evaluate: Evaluator, signal?: Abor
       wpBest: winPct(before),
       wpPlayed: winPct(after),
       severity: loss >= BLUNDER ? 'blunder' : 'mistake',
-      themes: detectThemes({ fen: fens[i], color: game.userColor, played: m, line, refutation, best: before, after }),
+      themes: detectThemes(
+        story({
+          fen: fens[i],
+          me: game.userColor,
+          prev: moves[i - 1],
+          playedLine: [m, ...refutation],
+          bestLine: line,
+          theyMateIn: after.mate !== undefined && after.mate < 0 ? -after.mate : undefined,
+          youMateIn: before.mate !== undefined && before.mate > 0 ? before.mate : undefined,
+          wpBest: winPct(before),
+          wpPlayed: winPct(after),
+        }),
+      ),
       piece: m.piece as PieceLetter,
       phase: phaseOf(fens[i], i),
       clock: game.clocks?.[i - 2] ?? game.clocks?.[i],

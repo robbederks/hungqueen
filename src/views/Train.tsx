@@ -4,9 +4,9 @@ import { Board, type Arrow } from '../components/Board.tsx'
 import { MoveText } from '../components/MoveText.tsx'
 import { flipScore, PIECE_VALUE, playUci, uciOf, winPct } from '../lib/chessutil.ts'
 import { pool } from '../lib/engine.ts'
-import { explainPuzzle, type Aftermath } from '../lib/explain.ts'
+import { explainPuzzle, type Aftermath } from '../lib/explain/index.ts'
 import { decodeShared, setOnScreen } from '../lib/share.ts'
-import { recordResult, useStore } from '../lib/store.ts'
+import { recordResult, relabel, useStore } from '../lib/store.ts'
 import type { Phase, Progress, Puzzle, Speed, Theme } from '../types.ts'
 
 // ------------------------------------------------------------------ filters
@@ -579,12 +579,16 @@ function PuzzlePlayer({
     if (!done) return
     let stale = false
     explainPuzzle(puzzle, pool.evaluate)
-      .then((a) => !stale && setAfter(a))
-      .catch(() => !stale && setAfter({ why: [], playedLine: [], bestLine: [] }))
+      .then((a) => {
+        if (stale) return
+        setAfter(a)
+        if (record) relabel(puzzle, a.themes)
+      })
+      .catch(() => !stale && setAfter({ why: [], playedLine: [], bestLine: [], themes: puzzle.themes }))
     return () => {
       stale = true
     }
-  }, [done, puzzle])
+  }, [done, puzzle, record])
 
   const lines = useMemo<Record<Track, Move[]>>(
     () => ({ played: after?.playedLine.slice(0, 9) ?? [], best: after?.bestLine.slice(0, 9) ?? [] }),
@@ -649,7 +653,7 @@ function PuzzlePlayer({
       {puzzle.clock !== undefined && puzzle.clock < 60 ? `, with ${Math.round(puzzle.clock)}s on your clock` : ''}
     </>
   )
-  const theme = `${puzzle.themes.join(' · ')} · ${puzzle.phase}`
+  const theme = `${(after?.themes ?? puzzle.themes).join(' · ')} · ${puzzle.phase}`
   const doneActions = (
     <>
       <button className="btn primary" onClick={onNext} autoFocus>
@@ -815,11 +819,16 @@ const THEMES: Theme[] = [
   'Free piece',
   'Missed tactic',
   'Fork',
+  'Pin',
+  'Skewer',
   'Discovered attack',
+  'Trapped piece',
+  'Removing the defender',
   'Missed mate',
   'Allowed mate',
   'Back rank',
   'Promotion',
+  'Damage control',
   'Positional',
 ]
 

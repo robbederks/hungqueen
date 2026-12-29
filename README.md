@@ -56,7 +56,7 @@ Two command-line helpers (Node runs the TypeScript directly):
 
 ```sh
 node scripts/smoke.ts <lichess-username> [games]            # import + analysis pipeline
-node scripts/explain-fen.ts "<fen>" <played-uci> <best-uci>  # the explanation for one position
+node scripts/explain-fen.ts "<fen>" <played-uci> <best-uci>  # the explanation for one position (or pass a copied puzzle link)
 ```
 
 ## Layout
@@ -66,7 +66,7 @@ node scripts/explain-fen.ts "<fen>" <played-uci> <best-uci>  # the explanation f
 | `src/lib/importers.ts` | Lichess and Chess.com game fetching and parsing |
 | `src/lib/analyze.ts` | Finds mistakes in a game and builds puzzles |
 | `src/lib/themes.ts` | Heuristic theme tags (hung piece, fork, missed mate, ...) |
-| `src/lib/explain.ts` | Rule-based "why was that better" explanations |
+| `src/lib/explain/` | Rule-based "why was that better" explanations: engine lines in, small detectors (threats, forks, pins, trapped pieces, material count) out |
 | `src/lib/engine.ts`, `uci.ts` | Pool of Stockfish web workers |
 | `src/lib/srs.ts` | Spaced-repetition schedule |
 | `src/lib/store.ts`, `db.ts` | App state and IndexedDB storage |

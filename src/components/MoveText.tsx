@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { parseMoves, type MoveLine, type MoveRef } from '../lib/explain.ts'
+import { parseMoves, type MoveLine, type MoveRef } from '../lib/explain/index.ts'
 import { Board } from './Board.tsx'
 
 /** Outer size of the pop-up: a 208px board (26px squares) plus its frame. */

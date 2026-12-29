@@ -2,7 +2,7 @@
 //   node scripts/smoke.ts <lichess-username> [games]
 import { createRequire } from 'node:module'
 import { analyzeGame } from '../src/lib/analyze.ts'
-import { explainPuzzle, plain } from '../src/lib/explain.ts'
+import { explainPuzzle, plain } from '../src/lib/explain/index.ts'
 import { parseLichessGame } from '../src/lib/importers.ts'
 import { UciEngine } from '../src/lib/uci.ts'
 import type { Evaluator } from '../src/types.ts'

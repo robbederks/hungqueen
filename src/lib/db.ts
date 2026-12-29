@@ -34,6 +34,10 @@ export async function saveAnalyzedGame(game: Game, puzzles: Puzzle[]) {
   await Promise.all([tx.objectStore('games').put(game), ...puzzles.map((p) => tx.objectStore('puzzles').put(p)), tx.done])
 }
 
+export async function savePuzzle(p: Puzzle) {
+  await (await db()).put('puzzles', p)
+}
+
 export async function saveProgress(p: Progress) {
   await (await db()).put('progress', p)
 }
