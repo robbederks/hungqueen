@@ -4,12 +4,63 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Puzzles from your own chess blunders. Free, no account: enter your Lichess or Chess.com username and train." />
+    <title>Hung Queen: free chess puzzles from your own blunders</title>
+    <meta
+      name="description"
+      content="Turn the mistakes from your own Lichess and Chess.com games into puzzles, with spaced repetition. Free, no account, no sign-up: type a username and train."
+    />
+    <link rel="canonical" href="https://hungqueen.com/" />
     <meta name="theme-color" content="#17131c" />
-    <title>Hung Queen · puzzles from your own blunders</title>
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hung Queen" />
+    <meta property="og:url" content="https://hungqueen.com/" />
+    <meta property="og:title" content="Hung Queen: free chess puzzles from your own blunders" />
+    <meta
+      property="og:description"
+      content="Type your Lichess or Chess.com username and replay the moves you got wrong. Free, no account, runs in your browser."
+    />
+    <meta property="og:image" content="https://hungqueen.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Hung Queen",
+        "url": "https://hungqueen.com/",
+        "description": "Chess puzzles generated from the blunders in your own Lichess and Chess.com games, drilled with spaced repetition.",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and WebAssembly",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app loads, and to crawlers that do not run scripts. -->
+      <main style="max-width: 640px; margin: 15vh auto; padding: 0 24px; font-family: system-ui, sans-serif; color: #efe9f4">
+        <h1>Hung Queen: chess puzzles from your own blunders</h1>
+        <p>
+          Hung Queen turns the mistakes from your own Lichess and Chess.com games into puzzles, and brings back the ones you
+          keep missing. Free, no account, no sign-up: type a username and play.
+        </p>
+        <ol>
+          <li>Type your Lichess or Chess.com username. Your recent public games are fetched from the site's API.</li>
+          <li>Stockfish, running in your browser, finds every mistake and blunder.</li>
+          <li>Each one becomes a puzzle: find the move you should have played. Missed puzzles come back sooner.</li>
+        </ol>
+        <p>
+          After each puzzle you see why the best move was better, with your line and the engine's line played out side by
+          side. An insights page shows which openings, pieces and times of day cost you the most.
+        </p>
+        <p>Open source: <a href="https://github.com/robbederks/hungqueen" style="color: #f0b445">github.com/robbederks/hungqueen</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
