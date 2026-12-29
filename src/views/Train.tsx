@@ -624,6 +624,8 @@ function PuzzlePlayer({
   const [tries, setTries] = useState<Record<Track, Try | null>>({ played: null, best: null })
   /** Bumped per board on every try and reset, so an answer for an earlier try is dropped. */
   const tryToken = useRef<Record<Track, number>>({ played: 0, best: 0 })
+  /** On a phone there is room for one board: this is the one on show, picked by its caption. */
+  const [focus, setFocus] = useState<Track>('played')
   const playedTry = tries.played?.line
   const bestTry = tries.best?.line
   const lines = useMemo<Record<Track, Move[]>>(
@@ -765,8 +767,8 @@ function PuzzlePlayer({
       const value = live ?? (move ? evals.get(move.after) : puzzle.wpBest) ?? null
       const tone = fork === 0 ? 'yellow' : track === 'played' ? 'red' : 'green'
       return (
-        <figure className={`review-board ${track}${attempt ? ' trying' : ''}`} key={track}>
-          <figcaption>
+        <figure className={`review-board ${track}${attempt ? ' trying' : ''}${focus === track ? ' shown' : ''}`} key={track}>
+          <figcaption onClick={() => setFocus(track)}>
             {attempt && fork !== null ? (
               <>
                 <b>Your try</b>

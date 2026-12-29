@@ -1307,14 +1307,6 @@ input.username {
     padding: 6px;
     gap: 4px;
   }
-  /* Two boards on a phone: a slim bar, and no room for material rows or a label on every square. */
-  .review-board .boardwrap {
-    grid-template-columns: 6px minmax(0, 1fr);
-    gap: 0 4px;
-  }
-  .review-board .material,
-  .review-board .evalbar-num,
-  .review-board coords.squares,
   .playout-moves {
     display: none;
   }
@@ -1451,4 +1443,63 @@ input.username {
 /* The panel can be much taller than the boards; the boards' row must not stretch to match it. */
 .review {
   grid-template-rows: auto 1fr;
+}
+
+/* Two boards side by side on a small tablet: a slim bar, and no room for material rows or a label on every square. */
+@media (min-width: 561px) and (max-width: 820px) {
+  .review-board .boardwrap {
+    grid-template-columns: 6px minmax(0, 1fr);
+    gap: 0 4px;
+  }
+  .review-board .material,
+  .review-board .evalbar-num,
+  .review-board coords.squares {
+    display: none;
+  }
+}
+
+/* A phone: one board at full size. The two captions become tabs that pick which line is on the board. */
+@media (max-width: 560px) {
+  .review-boards {
+    gap: 0 6px;
+  }
+  .review-board {
+    display: contents;
+  }
+  .review-board figcaption {
+    order: 1;
+    padding: 5px 9px 3px;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--bad);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    cursor: pointer;
+    opacity: 0.6;
+  }
+  .review-board.best figcaption {
+    border-top-color: var(--good);
+  }
+  .review-board.trying figcaption {
+    border-top: 3px dashed var(--gold);
+  }
+  .review-board.shown figcaption {
+    background: var(--surface);
+    opacity: 1;
+  }
+  .review-board .boardwrap {
+    order: 2;
+    grid-column: 1 / -1;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .review-board:not(.shown) .boardwrap {
+    display: none;
+  }
+  /* The slider sits right under the board, so stepping needs no scrolling. */
+  .playout input[type='range'] {
+    order: -1;
+  }
 }

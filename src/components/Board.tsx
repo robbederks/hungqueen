@@ -126,7 +126,8 @@ export function Board({ fen, orientation, lastMove, interactive = false, onMove,
 
   useEffect(() => {
     const shapes: DrawShape[] = (arrows ?? []).map((a) => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: brushFor(a) }))
-    api.current?.setAutoShapes(shapes)
+    // A board that is not on screen has no size, and arrows drawn on it come out as nonsense.
+    api.current?.setAutoShapes(size ? shapes : [])
   }, [arrows, fen, size])
 
   const px = size ? { width: size, height: size } : undefined
