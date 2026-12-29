@@ -1372,3 +1372,62 @@ input.username {
 .peek .board coords {
   display: none;
 }
+
+/* A move tried on a review board: gold, and dashed where it is a line, so it never passes for the game or the engine's choice. */
+.review-board.trying {
+  border-top: 3px dashed var(--gold);
+}
+.review-board.trying .review-first {
+  color: var(--gold);
+}
+.review-board.trying cg-board square.last-move {
+  background-color: rgb(240 182 74 / 0.5);
+}
+.review-board .review-now + .review-back,
+.review-back {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.review-now:has(+ .review-back) {
+  margin-left: 0;
+}
+.legend i.tried {
+  background: var(--gold);
+  margin-left: 8px;
+}
+.playout-plot svg path.tried {
+  stroke: var(--gold);
+  stroke-dasharray: 5 4;
+}
+.playout-dot.tried {
+  background: var(--gold);
+}
+.playout-moves button.tried {
+  color: var(--gold);
+}
+.playout-moves button.tried.on {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+.try {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px dashed var(--line);
+}
+.try h2 small {
+  font: inherit;
+  font-weight: 400;
+  color: var(--muted);
+}
+.playout-value.tried {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+/* The panel can be much taller than the boards; the boards' row must not stretch to match it. */
+.review {
+  grid-template-rows: auto 1fr;
+}

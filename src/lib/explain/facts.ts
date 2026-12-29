@@ -94,11 +94,13 @@ export interface Facts extends Story {
   threat: Threat | null
   /** Their refuting move tried against the best move instead, when it is legal there. */
   probe?: Move[]
+  /** Win chance after each of the two moves, measured here with the same search for both. */
+  measured: { best: number; played: number }
   /** Engine's best play from a position, for detectors that need to look somewhere new. Repeated questions cost nothing. */
   ask: (fen: string) => Promise<Searched | null>
 }
 
-const NODES = 300_000
+export const NODES = 300_000
 const EXTRA_NODES = 150_000
 
 export function movesFrom(fen: string, ucis: string[]): Move[] {
@@ -129,8 +131,14 @@ export function threatMatters(f: Facts): boolean {
 /** Does this line open with the move they are threatening? */
 export const startsWithThreat = (f: Facts, line: Move[]) => !!f.threat && !!line[1] && uciOf(line[1]) === uciOf(f.threat.line[0])
 
+/** A position whose search should report its score as it goes, for a live eval bar. */
+export interface Watch {
+  fen: string
+  onProgress: (score: Score) => void
+}
+
 /** Run the searches (about a second and a half) and collect the facts. */
-export async function gather(p: Puzzle, evaluate: Evaluator): Promise<Facts | null> {
+export async function gather(p: Puzzle, evaluate: Evaluator, watch?: Watch): Promise<Facts | null> {
   const a = new Chess(p.fen)
   const played = playUci(a, p.played)
   const b = new Chess(p.fen)
@@ -141,12 +149,14 @@ export async function gather(p: Puzzle, evaluate: Evaluator): Promise<Facts | nu
   const search = (fen: string, nodes: number) => {
     let hit = asked.get(fen)
     if (!hit) {
-      hit = new Chess(fen).isGameOver() ? Promise.resolve(null) : evaluate(fen, nodes, true).then((r) => ({ line: movesFrom(fen, r.pv), score: r.score }))
+      hit = new Chess(fen).isGameOver() ? Promise.resolve(null) : evaluate(fen, nodes, true, fen === watch?.fen ? watch.onProgress : undefined).then((r) => ({ line: movesFrom(fen, r.pv), score: r.score }))
       asked.set(fen, hit)
     }
     return hit
   }
   const ask = (fen: string) => search(fen, EXTRA_NODES)
+  /** Your win chance in a position where it is their move. */
+  const chance = (pos: Chess, found: Searched | null) => (found ? winPct(flipScore(found.score)) : pos.isCheckmate() ? 100 : 50)
 
   const pass = afterPass(p.fen)
   const [refuted, continued, passed] = await Promise.all([search(a.fen(), NODES), search(b.fen(), NODES), pass ? ask(pass.fen()) : null])
@@ -204,5 +214,5 @@ export async function gather(p: Puzzle, evaluate: Evaluator): Promise<Facts | nu
     if (mateIn !== undefined || (out.net <= -1 && drop >= 10)) threat = { line: passed.line, out, mateIn, motif: findMotif(passed.line, 0, out.lost[0]) }
   }
 
-  return { ...facts, threat, probe, ask }
+  return { ...facts, threat, probe, ask, measured: { best: chance(b, continued), played: chance(a, refuted) } }
 }

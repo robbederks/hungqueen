@@ -128,4 +128,5 @@ export interface EvalResult {
   pv: string[]
 }
 
-export type Evaluator = (fen: string, nodes: number, priority?: boolean) => Promise<EvalResult>
+/** `onProgress` gets the score so far, from the side to move, each time the engine looks a little deeper. */
+export type Evaluator = (fen: string, nodes: number, priority?: boolean, onProgress?: (score: Score) => void) => Promise<EvalResult>

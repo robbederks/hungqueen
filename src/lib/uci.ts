@@ -3,6 +3,7 @@ import type { EvalResult, Score } from '../types.ts'
 interface Job {
   fen: string
   nodes: number
+  onProgress?: (score: Score) => void
   resolve: (r: EvalResult) => void
   reject: (e: Error) => void
 }
@@ -33,10 +34,10 @@ export class UciEngine {
     })
   }
 
-  evaluate(fen: string, nodes: number): Promise<EvalResult> {
+  evaluate(fen: string, nodes: number, onProgress?: (score: Score) => void): Promise<EvalResult> {
     return new Promise((resolve, reject) => {
       if (this.job) return reject(new Error('engine is busy'))
-      this.job = { fen, nodes, resolve, reject }
+      this.job = { fen, nodes, onProgress, resolve, reject }
       this.score = { cp: 0 }
       this.pv = []
       this.send(`position fen ${fen}`)
@@ -60,6 +61,7 @@ export class UciEngine {
       if (m) {
         this.score = m[1] === 'cp' ? { cp: Number(m[2]) } : { mate: Number(m[2]) }
         this.pv = line.slice(line.indexOf(' pv ') + 4).trim().split(/\s+/)
+        this.job.onProgress?.(this.score)
       }
     } else if (line.startsWith('bestmove')) {
       const job = this.job

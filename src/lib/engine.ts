@@ -1,9 +1,10 @@
-import type { EvalResult, Evaluator } from '../types.ts'
+import type { EvalResult, Evaluator, Score } from '../types.ts'
 import { UciEngine } from './uci.ts'
 
 interface Request {
   fen: string
   nodes: number
+  onProgress?: (score: Score) => void
   resolve: (r: EvalResult) => void
   reject: (e: Error) => void
 }
@@ -17,9 +18,9 @@ class EnginePool {
   private queue: Request[] = []
   readonly size = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1))
 
-  evaluate: Evaluator = (fen, nodes, priority = false) =>
+  evaluate: Evaluator = (fen, nodes, priority = false, onProgress) =>
     new Promise<EvalResult>((resolve, reject) => {
-      const req = { fen, nodes, resolve, reject }
+      const req = { fen, nodes, onProgress, resolve, reject }
       if (priority) this.queue.unshift(req)
       else this.queue.push(req)
       this.pump()
@@ -42,7 +43,7 @@ class EnginePool {
   private run(engine: UciEngine) {
     const req = this.queue.shift()
     if (!req) return
-    engine.evaluate(req.fen, req.nodes).then(req.resolve, req.reject)
+    engine.evaluate(req.fen, req.nodes, req.onProgress).then(req.resolve, req.reject)
   }
 
   private spawn() {

@@ -4,7 +4,7 @@ import { Board, type Arrow } from '../components/Board.tsx'
 import { MoveText } from '../components/MoveText.tsx'
 import { flipScore, PIECE_VALUE, playUci, uciOf, winPct } from '../lib/chessutil.ts'
 import { pool } from '../lib/engine.ts'
-import { explainPuzzle, type Aftermath } from '../lib/explain/index.ts'
+import { explainPuzzle, explainTry, type Aftermath } from '../lib/explain/index.ts'
 import { decodeShared, setOnScreen } from '../lib/share.ts'
 import { recordResult, relabel, useStore } from '../lib/store.ts'
 import type { Phase, Progress, Puzzle, Speed, Theme } from '../types.ts'
@@ -164,12 +164,15 @@ function Playout({
   fen,
   lines,
   chances,
+  forks,
   step,
   onStep,
 }: {
   fen: string
   lines: Record<Track, Move[]>
   chances: Record<Track, number[]> | null
+  /** Per line, the index of the first move that was tried on the board instead of coming from the game or the engine. */
+  forks: Record<Track, number | null>
   step: number
   onStep: (n: number) => void
 }) {
@@ -197,7 +200,20 @@ function Playout({
   // Graph geometry in percent of the plot; a little headroom so dots at 0% and 100% are not clipped.
   const left = (k: number) => ((k + 0.5) / cols) * 100
   const top = (v: number) => 10 + (100 - v) * 0.8
-  const path = (values: number[]) => values.map((v, k) => `${k ? 'L' : 'M'}${left(k)} ${top(v)}`).join(' ')
+  const path = (values: number[], from = 0) => values.slice(from).map((v, k) => `${k ? 'L' : 'M'}${left(k + from)} ${top(v)}`).join(' ')
+  /** A line of the graph: solid as far as the original line goes, dashed from the move that was tried. */
+  const curve = (track: Track, tone: string) => {
+    const values = chances![track]
+    const fork = forks[track]
+    if (fork === null || fork >= values.length - 1) return <path d={path(values)} className={tone} />
+    return (
+      <>
+        <path d={path(values.slice(0, fork + 1))} className={tone} />
+        <path d={path(values, fork)} className={`${tone} tried`} />
+      </>
+    )
+  }
+  const tried = (track: Track, i: number) => (forks[track] !== null && i >= forks[track] ? ' tried' : '')
   const text = { played: labels(fen, lines.played), best: labels(fen, lines.best) }
   const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }
   const clamp = (values: number[], k: number) => values[Math.min(k, values.length - 1)]
@@ -209,7 +225,7 @@ function Playout({
       </button>
       {Array.from({ length: last }, (_, i) =>
         text[track][i] ? (
-          <button key={i} className={step === i + 1 ? 'on' : step > i + 1 ? 'past' : ''} onClick={() => pick(i + 1)}>
+          <button key={i} className={(step === i + 1 ? 'on' : step > i + 1 ? 'past' : '') + tried(track, i)} onClick={() => pick(i + 1)}>
             {text[track][i]}
           </button>
         ) : (
@@ -225,6 +241,12 @@ function Playout({
         <h2>Play it out</h2>
         <span className="legend">
           <i className="bad" /> your move <i className="good" /> best move
+          {(forks.played !== null || forks.best !== null) && (
+            <>
+              {' '}
+              <i className="tried" /> your try
+            </>
+          )}
         </span>
         <span className="playout-step">
           {step === 0 ? 'Puzzle position' : `${step} of ${last} moves in`}
@@ -258,8 +280,8 @@ function Playout({
           ))}
           {chances && (
             <>
-              <path d={path(chances.played)} className="bad" />
-              <path d={path(chances.best)} className="good" />
+              {curve('played', 'bad')}
+              {curve('best', 'good')}
             </>
           )}
         </svg>
@@ -268,7 +290,7 @@ function Playout({
             chances[track].map((v, k) => (
               <i
                 key={track + k}
-                className={`playout-dot ${track === 'best' ? 'good' : 'bad'}${k === Math.min(step, chances[track].length - 1) ? ' on' : ''}`}
+                className={`playout-dot ${track === 'best' ? 'good' : 'bad'}${k === Math.min(step, chances[track].length - 1) ? ' on' : ''}${k > 0 ? tried(track, k - 1) : ''}`}
                 style={{ left: `${left(k)}%`, top: `${top(v)}%` }}
               />
             )),
@@ -278,16 +300,17 @@ function Playout({
             const g = clamp(chances.best, step)
             const r = clamp(chances.played, step)
             // Labels sit above the green dot and below the red one, flipping or stepping aside when there is no room.
+            const offLine = (track: Track) => (forks[track] !== null && step > forks[track] ? ' tried' : '')
             const close = step > 0 && Math.abs(g - r) < 22
             const greenPos = close ? 'left' : g > 80 ? 'below' : 'above'
             const redPos = close ? 'right' : r < 20 ? 'above' : 'below'
             return (
               <>
-                <span className={`playout-value good ${greenPos}`} style={{ left: `${left(step)}%`, top: `${top(g)}%` }}>
+                <span className={`playout-value good ${greenPos}${offLine('best')}`} style={{ left: `${left(step)}%`, top: `${top(g)}%` }}>
                   {pct(g)}
                 </span>
                 {step > 0 && (
-                  <span className={`playout-value bad ${redPos}`} style={{ left: `${left(step)}%`, top: `${top(r)}%` }}>
+                  <span className={`playout-value bad ${redPos}${offLine('played')}`} style={{ left: `${left(step)}%`, top: `${top(r)}%` }}>
                     {pct(r)}
                   </span>
                 )}
@@ -320,6 +343,18 @@ const CHECK_NODES = 250_000
 /** Gaps in winning chances, in points: under the first a move is as good as the best, under the second it is only slightly worse. */
 const AS_GOOD = 5
 const SLIGHTLY_WORSE = 10
+
+/** A move tried on a review board, and what came of it. */
+interface Try {
+  /** The moves played as given: the board's line up to the try, then the try. */
+  forced: Move[]
+  /** Those moves and the engine's best play after them. Just the forced moves until the engine answers. */
+  line: Move[]
+  /** Null while the engine is looking. */
+  why: string[] | null
+  /** Your win chance after the try, updated while the engine looks. */
+  live: number | null
+}
 
 type Status = 'intro' | 'play' | 'checking' | 'wrong' | 'reveal' | 'done'
 interface Note {
@@ -590,34 +625,84 @@ function PuzzlePlayer({
     }
   }, [done, puzzle, record])
 
+  // Moves tried on a review board after the solve: that board leaves its line there and the engine plays on.
+  const [tries, setTries] = useState<Record<Track, Try | null>>({ played: null, best: null })
+  /** Bumped per board on every try and reset, so an answer for an earlier try is dropped. */
+  const tryToken = useRef<Record<Track, number>>({ played: 0, best: 0 })
+  const playedTry = tries.played?.line
+  const bestTry = tries.best?.line
   const lines = useMemo<Record<Track, Move[]>>(
-    () => ({ played: after?.playedLine.slice(0, 9) ?? [], best: after?.bestLine.slice(0, 9) ?? [] }),
-    [after],
+    () => ({ played: playedTry ?? after?.playedLine.slice(0, 9) ?? [], best: bestTry ?? after?.bestLine.slice(0, 9) ?? [] }),
+    [after, playedTry, bestTry],
   )
   const lastStep = Math.max(lines.played.length, lines.best.length)
+  /** Where each board left its original line, as an index into its moves. */
+  const forks = useMemo<Record<Track, number | null>>(() => {
+    const fork = (t: Try | null, original: Move[] | undefined) => {
+      if (!t) return null
+      const at = t.forced.findIndex((m, i) => !original?.[i] || uciOf(original[i]) !== uciOf(m))
+      return at < 0 ? t.forced.length - 1 : at
+    }
+    return { played: fork(tries.played, after?.playedLine), best: fork(tries.best, after?.bestLine) }
+  }, [tries.played, tries.best, after])
 
-  // Winning chances after every move of both lines, for the graph.
-  const [chances, setChances] = useState<Record<Track, number[]> | null>(null)
+  const tryMove = (track: Track, from: string, to: string) => {
+    const base = lines[track].slice(0, Math.min(playStep, lines[track].length))
+    const pos = new Chess(base.length ? base[base.length - 1].after : puzzle.fen)
+    let move: Move
+    try {
+      move = pos.move({ from, to, promotion: 'q' })
+    } catch {
+      return
+    }
+    // Playing the move the line already has is just a step forward.
+    const next = lines[track][base.length]
+    if (next && uciOf(next) === uciOf(move)) return setPlayStep(base.length + 1)
+    const forced = [...base, move]
+    const token = ++tryToken.current[track]
+    const current = () => tryToken.current[track] === token
+    const update = (patch: Partial<Try>) => setTries((t) => (current() && t[track] ? { ...t, [track]: { ...t[track], ...patch } } : t))
+    setTries((t) => ({ ...t, [track]: { forced, line: forced, why: null, live: null } }))
+    setPlayStep(forced.length)
+    explainTry(puzzle, forced.map(uciOf), pool.evaluate, (live) => update({ live }))
+      .then((r) => update({ line: r.line.slice(0, forced.length + 6), why: r.why }))
+      .catch(() => update({ why: [] }))
+  }
+  const endTry = (track: Track) => {
+    tryToken.current[track]++
+    setTries((t) => ({ ...t, [track]: null }))
+  }
+
+  // Winning chances after every move of both lines, for the graph and the eval bars. Kept per position, so a try only measures what is new.
+  const [evals, setEvals] = useState<ReadonlyMap<string, number>>(new Map())
+  const asked = useRef(new Set<string>())
   useEffect(() => {
-    if (!lines.played.length) return
-    let stale = false
-    const along = (line: Move[]) =>
-      Promise.all(
-        line.map(async (m) => {
-          const pos = new Chess(m.after)
-          if (pos.isCheckmate()) return m.color === puzzle.userColor ? 100 : 0
-          if (pos.isGameOver()) return 50
-          const r = await pool.evaluate(m.after, 120_000, true)
-          return winPct(m.color === puzzle.userColor ? flipScore(r.score) : r.score)
-        }),
-      )
-    Promise.all([along(lines.played), along(lines.best)])
-      .then(([played, best]) => !stale && setChances({ played: [puzzle.wpBest, ...played], best: [puzzle.wpBest, ...best] }))
-      .catch(() => {})
-    return () => {
-      stale = true
+    for (const m of [...lines.played, ...lines.best]) {
+      if (asked.current.has(m.after)) continue
+      asked.current.add(m.after)
+      const known = (v: number) => setEvals((e) => new Map(e).set(m.after, v))
+      const pos = new Chess(m.after)
+      if (pos.isCheckmate()) known(m.color === puzzle.userColor ? 100 : 0)
+      else if (pos.isGameOver()) known(50)
+      else
+        pool
+          .evaluate(m.after, 120_000, true)
+          .then((r) => known(winPct(m.color === puzzle.userColor ? flipScore(r.score) : r.score)))
+          .catch(() => asked.current.delete(m.after))
     }
   }, [lines, puzzle])
+  const measured = useMemo(() => {
+    const along = (line: Move[]) => [puzzle.wpBest, ...line.map((m) => evals.get(m.after))]
+    const played = along(lines.played)
+    const best = along(lines.best)
+    const complete = (v: (number | undefined)[]): v is number[] => v.every((x) => x !== undefined)
+    return lines.played.length && complete(played) && complete(best) ? { played, best } : null
+  }, [lines, evals, puzzle])
+  // While a try is being measured, the graph keeps showing the last complete picture.
+  const [chances, setChances] = useState<Record<Track, number[]> | null>(null)
+  useEffect(() => {
+    if (measured) setChances(measured)
+  }, [measured])
 
   useEffect(() => {
     if (!done) return
@@ -678,27 +763,70 @@ function PuzzlePlayer({
       const k = Math.min(playStep, line.length)
       const move = k > 0 ? line[k - 1] : undefined
       const first = line[0]
+      const attempt = tries[track]
+      const fork = forks[track]
+      // The bar follows the engine while it is still looking at the move just tried.
+      const live = attempt && k === attempt.forced.length ? attempt.live : null
+      const value = live ?? (move ? evals.get(move.after) : puzzle.wpBest) ?? null
+      const tone = fork === 0 ? 'yellow' : track === 'played' ? 'red' : 'green'
       return (
-        <figure className={`review-board ${track}`} key={track}>
+        <figure className={`review-board ${track}${attempt ? ' trying' : ''}`} key={track}>
           <figcaption>
-            <b>{track === 'played' ? 'Your move' : 'Best move'}</b>
-            <span className="review-first">
-              {text[track][0]}
-              {track === 'played' && (puzzle.severity === 'blunder' ? '??' : '?')}
-            </span>
-            {k > 1 && <span className="review-now">{text[track][k - 1]}</span>}
+            {attempt && fork !== null ? (
+              <>
+                <b>Your try</b>
+                <span className="review-first">{text[track][fork]}</span>
+                {fork > 0 && <span className="review-now">after {text[track][0]}</span>}
+                <button className="linklike review-back" onClick={() => endTry(track)}>
+                  {track === 'played' ? 'Back to my move' : 'Back to best move'}
+                </button>
+              </>
+            ) : (
+              <>
+                <b>{track === 'played' ? 'Your move' : 'Best move'}</b>
+                <span className="review-first">
+                  {text[track][0]}
+                  {track === 'played' && (puzzle.severity === 'blunder' ? '??' : '?')}
+                </span>
+                {k > 1 && <span className="review-now">{text[track][k - 1]}</span>}
+              </>
+            )}
           </figcaption>
           <BoardFrame
             fen={move ? move.after : puzzle.fen}
             color={puzzle.userColor}
             opponent={puzzle.opponent}
-            value={chances ? chances[track][Math.min(playStep, chances[track].length - 1)] : null}
+            value={value}
             lastMove={move ? uciOf(move) : puzzle.oppMove}
-            arrows={move ? NO_ARROWS : [{ from: first.from, to: first.to, color: track === 'played' ? 'red' : 'green' }]}
+            arrows={move ? NO_ARROWS : [{ from: first.from, to: first.to, color: tone }]}
+            interactive
+            onMove={(from, to) => tryMove(track, from, to)}
           />
         </figure>
       )
     }
+    const attempts = (['played', 'best'] as Track[]).flatMap((track) => {
+      const attempt = tries[track]
+      const fork = forks[track]
+      if (!attempt || fork === null) return []
+      return [
+        <div className="try" key={track}>
+          <h2>
+            Your try: {text[track][fork]}
+            {fork > 0 && <small> after {text[track][0]}</small>}
+          </h2>
+          {attempt.why === null ? (
+            <p className="fine">Working it out…</p>
+          ) : (
+            attempt.why.map((line, i) => (
+              <p key={i}>
+                <MoveText text={line} orientation={puzzle.userColor} />
+              </p>
+            ))
+          )}
+        </div>,
+      ]
+    })
     return (
       <div className="review">
         <div className="review-boards">
@@ -711,13 +839,15 @@ function PuzzlePlayer({
           <div className="dock">
             <div className="actions">{doneActions}</div>
           </div>
-          <div className="why">
+          <div className="why" aria-live="polite">
+            {attempts}
             <h2>Why</h2>
             {after.why.map((line, i) => (
               <p key={i}>
                 <MoveText text={line} orientation={puzzle.userColor} />
               </p>
             ))}
+            {!attempts.length && <p className="fine">Curious about another move? Play it on either board.</p>}
           </div>
           <dl className="debrief">
             <dt>Result</dt>
@@ -729,7 +859,7 @@ function PuzzlePlayer({
           </dl>
         </aside>
 
-        <Playout fen={puzzle.fen} lines={lines} chances={chances} step={playStep} onStep={setPlayStep} />
+        <Playout fen={puzzle.fen} lines={lines} chances={chances} forks={forks} step={playStep} onStep={setPlayStep} />
       </div>
     )
   }
